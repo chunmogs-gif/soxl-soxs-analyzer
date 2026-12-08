@@ -76,6 +76,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
 <p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 주가≥$5 · 시총≥$300M · 평균거래량≥20만 · 거래량비≥1.8배 · 상승률≥+4%</p>
 <div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">시총</th></tr></thead>
 <tbody id="gainBody"><tr><td colspan="6" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
+<div class="card" style="border-color:rgba(245,158,11,0.5)"><h3>⚡ 초소형 · 거래량 폭발 급등주 TOP 10 (JLHL 스타일)</h3>
+<p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 주가≥$1 · 당일 거래량≥50만주 · 거래량비≥3.0배 · 상승률≥+10% (고위험·고변동 주의)</p>
+<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">거래량</th><th style="text-align:right">시총</th></tr></thead>
+<tbody id="expBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
 </div>
 <script>
 async function loadSurge(){
@@ -92,6 +96,10 @@ async function loadSurge(){
     gb.innerHTML = d.gainers.length ? d.gainers.map(g =>
       `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right">$${g.MarketCapB.toFixed(2)}B</td></tr>`
     ).join('') : '<tr><td colspan="6" style="color:#94a3b8">현재 조건에 맞는 급등주가 없습니다.</td></tr>';
+    var eb = document.getElementById('expBody');
+    eb.innerHTML = (d.explosive && d.explosive.length) ? d.explosive.map(g =>
+      `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#fbbf24;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">${g.VolRatio}x</td><td style="text-align:right">${g.VolumeM}M</td><td style="text-align:right">$${g.MarketCapM}M</td></tr>`
+    ).join('') : '<tr><td colspan="7" style="color:#94a3b8">현재 조건에 맞는 초소형 급등주가 없습니다.</td></tr>';
   }catch(e){
     document.getElementById('ts').textContent = '조회 오류';
   }
@@ -111,8 +119,9 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             import analyzer_engine
             pre = analyzer_engine.fetch_us_prebreakout_candidates(limit=15)
             gainers = analyzer_engine.fetch_us_quality_gainers(limit=15)
+            explosive = analyzer_engine.fetch_us_explosive_smallcaps(limit=10)
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
-            self._send_json({"ok": True, "updatedAt": kst, "pre": pre, "gainers": gainers})
+            self._send_json({"ok": True, "updatedAt": kst, "pre": pre, "gainers": gainers, "explosive": explosive})
             return
 
         if self.path == "/surge":
