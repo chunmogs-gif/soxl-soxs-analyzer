@@ -220,13 +220,14 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write("Report not generated yet. POST /api/refresh first.".encode("utf-8"))
                 return
             html = REPORT_PATH.read_text(encoding="utf-8")
-            if "</body>" in html:
-                html = html.replace("</body>", INJECTED_TOOLBAR + "\n</body>")
+            if "<body>" in html:
+                html = html.replace("<body>", "<body>\n" + INJECTED_TOOLBAR)
             else:
-                html += INJECTED_TOOLBAR
+                html = INJECTED_TOOLBAR + html
             data = html.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
