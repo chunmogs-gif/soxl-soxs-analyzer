@@ -220,6 +220,19 @@ def run_analysis() -> dict:
     lead_sig = nq.get("Change1dPct", 0.0) if nq.get("Ok") else 0.0
     lead_score = round(100.0 * math.tanh(lead_sig / 2.2), 1)
 
+    # Intraday 15m slope check for SOXL (extended/pre-market direction)
+    intraday_note = ""
+    try:
+        j15 = fetch_json("https://query1.finance.yahoo.com/v8/finance/chart/SOXL?range=1d&interval=15m&includePrePost=true", timeout=8)
+        q15 = (j15["chart"]["result"][0].get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+        c15 = [float(x) for x in q15 if x is not None]
+        if len(c15) >= 8:
+            slope_pct = ((c15[-1] - c15[-8]) / c15[-8]) * 100.0 if c15[-8] > 0 else 0.0
+            dir_lbl = "상승 전환" if slope_pct >= 0.5 else ("하락 압력" if slope_pct <= -0.5 else "횡보")
+            intraday_note = f"SOXL 최근 2시간(15분봉) 흐름: {dir_lbl} ({slope_pct:+.2f}%)"
+    except Exception:
+        pass
+
     vix = by_sym.get("^VIX", {})
     macro_raw = 0.0
     if vix.get("Ok"):
@@ -231,11 +244,28 @@ def run_analysis() -> dict:
     macro_score = round(max(-100.0, min(100.0, macro_raw)), 1)
 
     final_score = round((news_score * 0.35) + (mom_score * 0.25) + (breadth_score * 0.15) + (lead_score * 0.15) + (macro_score * 0.10), 1)
+
+    # Contrarian / Mean-reversion check ("Buy the rumor, sell the news" / oversold bounce)
+    soxl = by_sym.get("SOXL", {})
+    soxs = by_sym.get("SOXS", {})
+    bear_ratio = (sum(1 for a in articles if a["Signal"] == "SOXS 우호") / max(1, len(articles)))
+    bull_ratio = (sum(1 for a in articles if a["Signal"] == "SOXL 우호") / max(1, len(articles)))
+    contrarian_note = ""
+    if soxl.get("Ok") and soxl.get("Change5dPct", 0) <= -12.0 and bear_ratio >= 0.40:
+        contrarian_note = f"⚠️ 악재 선반영 · 과매도 반발 매수 주의: SOXL 5일 {soxl['Change5dPct']:+.1f}% 급락 + 악재 기사 {bear_ratio*100:.0f}% 쏠림 → 단기 숏커버링(SOXL 반등) 가능성"
+        final_score = round(final_score * 0.85, 1)
+    elif soxl.get("Ok") and soxl.get("Change5dPct", 0) >= 15.0 and bull_ratio >= 0.45:
+        contrarian_note = f"⚠️ 호재 선반영 · 단기 과열 주의: SOXL 5일 {soxl['Change5dPct']:+.1f}% 급등 + 호재 기사 {bull_ratio*100:.0f}% 쏠림 → 차익실현 매물 주의"
+        final_score = round(final_score * 0.85, 1)
+
     verdict = "SOXL 우세 (반도체 상승 우위)" if final_score >= 12 else ("SOXS 우세 (반도체 하락·헤지 우위)" if final_score <= -12 else "관망 (방향성 혼조)")
     v_code = "SOXL" if final_score >= 12 else ("SOXS" if final_score <= -12 else "NEUTRAL")
 
-    soxl = by_sym.get("SOXL", {})
-    soxs = by_sym.get("SOXS", {})
+    # Breakout / Surge stock screener across SOX 30 + KRX 12
+    all_pool = sox_valid + [k for k in kr_semis if k["Ok"]]
+    vol_surge = sorted([x for x in all_pool if x["VolumeRatio"] >= 1.3 and x["Change1dPct"] > 0], key=lambda x: x["VolumeRatio"], reverse=True)[:5]
+    mom_leaders = sorted(all_pool, key=lambda x: x["Change5dPct"], reverse=True)[:5]
+    oversold_bounce = sorted([x for x in all_pool if x["Rsi14"] <= 40.0], key=lambda x: x["Rsi14"])[:5]
     target = soxs if v_code == "SOXS" else soxl
     p = float(target.get("Price", 0.0))
     vol = max(2.0, min(18.0, float(target.get("AvgDailyMove", 6.0)))) / 100.0
@@ -266,6 +296,23 @@ def run_analysis() -> dict:
         for a in articles[:25]
     )
 
+    contrarian_html = f"<p style='color:#fbbf24;background:rgba(245,158,11,0.12);padding:10px;border-radius:8px;border:1px solid rgba(245,158,11,0.4)'>{html.escape(contrarian_note)}</p>" if contrarian_note else ""
+    intraday_html = f"<p style='color:#7dd3fc;font-size:13px'>{html.escape(intraday_note)}</p>" if intraday_note else ""
+
+    def fmt_pills(items, mode="mom"):
+        if not items:
+            return "<span style='color:#94a3b8'>해당 종목 없음</span>"
+        out = []
+        for x in items:
+            extra = f"거래량 {x['VolumeRatio']}x" if mode == "vol" else (f"RSI {x['Rsi14']}" if mode == "rsi" else f"5일 {x['Change5dPct']:+.1f}%")
+            out.append(f"<span style='display:inline-block;margin:3px 6px 3px 0;padding:4px 10px;border-radius:999px;background:#0f172a;border:1px solid #334155;font-size:12.5px'><strong>{html.escape(x['Symbol'])}</strong> {html.escape(x['Name'])} ({x['Change1dPct']:+.2f}% · {extra})</span>")
+        return "".join(out)
+
+    screener_html = f"""<div class="card"><h3>🔥 급등주 · 반등 후보 스캐너 (SOX 30 + 한국 반도체 12)</h3>
+<p style="margin:6px 0"><strong>① 거래량 급증 + 상승:</strong> {fmt_pills(vol_surge, 'vol')}</p>
+<p style="margin:6px 0"><strong>② 5일 모멘텀 주도주:</strong> {fmt_pills(mom_leaders, 'mom')}</p>
+<p style="margin:6px 0"><strong>③ 과매도 반등 후보 (RSI≤40):</strong> {fmt_pills(oversold_bounce, 'rsi')}</p></div>"""
+
     out_html = f"""<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SOXL vs SOXS 실시간 분석 ({kst_now})</title>
@@ -277,7 +324,10 @@ table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:8px;bo
 <div class="card"><h1>📊 SOXL vs SOXS 실시간 분석</h1><p style="color:#94a3b8">생성: {kst_now}</p>
 <h2>{html.escape(verdict)} (종합 점수: {final_score} / 100)</h2>
 <p>뉴스: {news_score} | 모멘텀: {mom_score} | 확산도(SOX30): {breadth_score} | 선행: {lead_score} | 거시: {macro_score}</p>
+{intraday_html}
+{contrarian_html}
 <p style="color:#38bdf8"><strong>🎯 매매 전략(참고):</strong> {html.escape(plan_txt)}</p></div>
+{screener_html}
 <div class="card"><h3>🏭 필라델피아 반도체(SOX) 30종목 (상승 {adv} / 하락 {dec})</h3>
 <div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th>섹터</th><th style="text-align:right">현재가</th><th style="text-align:right">1일</th><th style="text-align:right">5일</th><th style="text-align:right">RSI(14)</th></tr></thead>
 <tbody>{sox_rows}</tbody></table></div></div>
