@@ -320,7 +320,7 @@ def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
     out = []
     for sym in symbols:
         enc = urllib.parse.quote(sym, safe="")
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{enc}?range=1d&interval=5m&includePrePost=true"
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{enc}?range=5d&interval=5m&includePrePost=true"
         item = {"Symbol": sym, "Price": 0.0, "PrevClose": 0.0, "ChangePct": 0.0, "Bars": [], "Ok": False}
         try:
             data = fetch_json(url, timeout=10)
@@ -356,7 +356,7 @@ def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
                 "Price": round(latest_p, 2),
                 "PrevClose": round(prev, 2),
                 "ChangePct": round(chg_pct, 2),
-                "Bars": list(reversed(bars[-36:])),
+                "Bars": list(reversed(bars)),
                 "Ok": True,
             })
         except Exception:
