@@ -258,6 +258,60 @@ def fetch_us_explosive_smallcaps(limit: int = 10) -> list[dict]:
     return out[:limit]
 
 
+def fetch_us_short_squeeze_candidates(limit: int = 5) -> list[dict]:
+    """Multi-factor short-squeeze candidate screener: deep drawdown from 52w high + volume spike + strong green candle."""
+    urls = [
+        "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=small_cap_gainers&count=40",
+        "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=day_gainers&count=50",
+        "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=most_actives&count=40",
+    ]
+    seen = set()
+    out = []
+    for url in urls:
+        try:
+            data = fetch_json(url, timeout=10)
+            quotes = (data.get("finance", {}).get("result") or [{}])[0].get("quotes") or []
+            for q in quotes:
+                sym = q.get("symbol", "")
+                if not sym or sym in seen:
+                    continue
+                seen.add(sym)
+                price = float(q.get("regularMarketPrice") or 0.0)
+                chg = float(q.get("regularMarketChangePercent") or 0.0)
+                mcap = float(q.get("marketCap") or 0.0)
+                vol = float(q.get("regularMarketVolume") or 0.0)
+                avg_vol = float(q.get("averageDailyVolume3Month") or 0.0)
+                high52 = float(q.get("fiftyTwoWeekHigh") or 0.0)
+                day_h = float(q.get("regularMarketDayHigh") or price)
+                day_l = float(q.get("regularMarketDayLow") or price)
+                if price < 2.0 or chg < 4.0 or vol < 300_000 or mcap < 100_000_000 or mcap > 10_000_000_000 or high52 <= 0:
+                    continue
+                dd52 = ((price - high52) / high52) * 100.0
+                if dd52 > -25.0:
+                    continue
+                vol_ratio = (vol / avg_vol) if avg_vol > 0 else 5.0
+                if vol_ratio < 2.0:
+                    continue
+                wick_pos = ((price - day_l) / (day_h - day_l)) if day_h > day_l else 1.0
+                if wick_pos < 0.65:
+                    continue
+                sq_score = round((vol_ratio * 15.0) + (chg * 3.0) + (abs(dd52) * 0.6), 1)
+                out.append({
+                    "Symbol": sym,
+                    "Name": q.get("shortName") or q.get("longName") or sym,
+                    "Price": round(price, 2),
+                    "ChangePct": round(chg, 2),
+                    "VolRatio": round(vol_ratio, 1),
+                    "Drawdown52w": round(dd52, 1),
+                    "MarketCapM": round(mcap / 1e6, 1),
+                    "SqueezeScore": sq_score,
+                })
+        except Exception:
+            continue
+    out.sort(key=lambda x: x["SqueezeScore"], reverse=True)
+    return out[:limit]
+
+
 def fetch_news(feeds: list[dict], lookback_hours: int = 48, max_per_feed: int = 25) -> list[dict]:
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     cutoff = now_utc - datetime.timedelta(hours=lookback_hours)
