@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: soxl-soxs-analyzer
+    runtime: python
+    buildCommand: ""
+    startCommand: python web_app.py
+    plan: free

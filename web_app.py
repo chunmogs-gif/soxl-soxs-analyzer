@@ -91,18 +91,9 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
         _is_refreshing = True
         _last_error = ""
         try:
-            proc = subprocess.run(
-                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ANALYZE_PS1)],
-                cwd=str(ROOT_DIR),
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            if proc.returncode != 0:
-                _last_error = (proc.stderr or proc.stdout or "Unknown error")[:300]
-                self._send_json({"ok": False, "error": _last_error}, status=500)
-            else:
-                self._send_json({"ok": True, "updatedAt": int(time.time())})
+            import analyzer_engine
+            res = analyzer_engine.run_analysis()
+            self._send_json({"ok": True, "updatedAt": int(time.time()), "summary": res})
         except Exception as exc:
             _last_error = str(exc)
             self._send_json({"ok": False, "error": _last_error}, status=500)
