@@ -69,7 +69,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
   <div style="display:flex;gap:8px;align-items:center">
     <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="autoChk" checked> 30초 자동갱신</label>
     <button class="btn" onclick="loadSurge()">🔄 지금 새로고침</button>
-    <a href="/watch" style="color:#fbbf24;font-size:13px;text-decoration:none;margin-left:6px">⏱️ CMCSA·MOD 5분봉</a>
+    <a href="/watch" style="color:#fbbf24;font-size:13px;text-decoration:none;margin-left:6px">⏱️ CMCSA·MOD·XTND 5분봉</a>
     <a href="/" style="color:#38bdf8;font-size:13px;text-decoration:none;margin-left:6px">← 전체 분석</a>
   </div>
 </div>
@@ -124,7 +124,7 @@ setInterval(function(){ if(document.getElementById('autoChk').checked) loadSurge
 
 WATCH_PAGE_HTML = """<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>⏱️ CMCSA · MOD 5분 단위 실시간 추적</title>
+<title>⏱️ CMCSA · MOD · XTND 5분 단위 실시간 추적</title>
 <style>
 body{margin:0;padding:18px;background:#0f172a;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif}
 .wrap{max-width:1050px;margin:0 auto}.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
@@ -134,7 +134,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{padding:6px 8px
 .btn{cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700}
 </style></head><body><div class="wrap">
 <div class="top">
-  <div><h1 style="margin:0;font-size:20px">⏱️ CMCSA · MOD 5분 단위 가격 변동</h1><span id="wts" style="color:#94a3b8;font-size:12.5px">불러오는 중...</span></div>
+  <div><h1 style="margin:0;font-size:20px">⏱️ CMCSA · MOD · XTND 5분 단위 가격 변동</h1><span id="wts" style="color:#94a3b8;font-size:12.5px">불러오는 중...</span></div>
   <div style="display:flex;gap:8px;align-items:center">
     <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="wAuto" checked> 60초 자동갱신</label>
     <button class="btn" onclick="loadWatch()">🔄 새로고침</button>
@@ -188,7 +188,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
 
         if self.path == "/api/watch":
             import analyzer_engine
-            items = analyzer_engine.fetch_5m_watch(["CMCSA", "MOD"])
+            items = analyzer_engine.fetch_5m_watch(["CMCSA", "MOD", "XTND"])
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
             self._send_json({"ok": True, "updatedAt": kst, "items": items})
             return
