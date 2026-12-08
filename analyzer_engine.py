@@ -122,6 +122,39 @@ def fetch_ticker(t: dict) -> dict:
     return base
 
 
+def fetch_us_quality_gainers(limit: int = 10) -> list[dict]:
+    """Fetch US day_gainers and filter out illiquid/penny/micro-cap fake spikes."""
+    url = "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=day_gainers&count=50"
+    out = []
+    try:
+        data = fetch_json(url, timeout=10)
+        quotes = (data.get("finance", {}).get("result") or [{}])[0].get("quotes") or []
+        for q in quotes:
+            price = float(q.get("regularMarketPrice") or 0.0)
+            chg = float(q.get("regularMarketChangePercent") or 0.0)
+            mcap = float(q.get("marketCap") or 0.0)
+            vol = float(q.get("regularMarketVolume") or 0.0)
+            avg_vol = float(q.get("averageDailyVolume3Month") or 0.0)
+            if price < 5.0 or chg < 4.0 or mcap < 300_000_000 or avg_vol < 200_000:
+                continue
+            vol_ratio = vol / avg_vol
+            if vol_ratio < 1.8:
+                continue
+            out.append({
+                "Symbol": q.get("symbol", ""),
+                "Name": q.get("shortName") or q.get("longName") or q.get("symbol", ""),
+                "Price": round(price, 2),
+                "ChangePct": round(chg, 2),
+                "VolRatio": round(vol_ratio, 2),
+                "MarketCapB": round(mcap / 1e9, 2),
+            })
+            if len(out) >= limit:
+                break
+    except Exception:
+        pass
+    return out
+
+
 def fetch_news(feeds: list[dict], lookback_hours: int = 48, max_per_feed: int = 25) -> list[dict]:
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     cutoff = now_utc - datetime.timedelta(hours=lookback_hours)
@@ -200,6 +233,7 @@ def run_analysis() -> dict:
 
     by_sym = {m["Symbol"]: m for m in benchmarks + leading}
     articles = fetch_news(cfg.get("feeds", []), int(cfg.get("lookbackHours", 48)), int(cfg.get("maxItemsPerFeed", 25)))
+    us_gainers = fetch_us_quality_gainers(limit=10)
 
     sum_w = sum(a["WeightedScore"] for a in articles)
     sum_abs = sum(a["Weight"] for a in articles if abs(a["RawScore"]) >= 0.2)
@@ -313,6 +347,18 @@ def run_analysis() -> dict:
 <p style="margin:6px 0"><strong>② 5일 모멘텀 주도주:</strong> {fmt_pills(mom_leaders, 'mom')}</p>
 <p style="margin:6px 0"><strong>③ 과매도 반등 후보 (RSI≤40):</strong> {fmt_pills(oversold_bounce, 'rsi')}</p></div>"""
 
+    us_gainer_rows = "\n".join(
+        f"<tr><td><a href='https://finance.yahoo.com/quote/{urllib.parse.quote(g['Symbol'])}' target='_blank' style='color:#38bdf8;font-weight:700;text-decoration:none'>{html.escape(g['Symbol'])}</a></td>"
+        f"<td>{html.escape(g['Name'])}</td><td style='text-align:right'>${g['Price']:.2f}</td>"
+        f"<td style='text-align:right;color:#34d399;font-weight:700'>{g['ChangePct']:+.2f}%</td>"
+        f"<td style='text-align:right'>{g['VolRatio']:.2f}x</td><td style='text-align:right'>${g['MarketCapB']:.2f}B</td></tr>"
+        for g in us_gainers
+    ) or "<tr><td colspan='6' style='color:#94a3b8'>현재 필터 조건(주가≥$5, 시총≥$300M, 평균거래량≥20만, 거래량비≥1.8x)을 통과한 종목이 없습니다.</td></tr>"
+    us_gainers_html = f"""<div class="card"><h3>🇺🇸 미국 전체 시장 진짜 급등주 TOP 10 (가짜 급등 필터링)</h3>
+<p style="color:#94a3b8;font-size:12px;margin-top:0">필터: 주가 ≥ $5 · 시가총액 ≥ $300M · 3개월 평균거래량 ≥ 20만주 · 당일 거래량 ≥ 1.8배 · 상승률 ≥ +4%</p>
+<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">시총</th></tr></thead>
+<tbody>{us_gainer_rows}</tbody></table></div></div>"""
+
     out_html = f"""<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SOXL vs SOXS 실시간 분석 ({kst_now})</title>
@@ -328,6 +374,7 @@ table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:8px;bo
 {contrarian_html}
 <p style="color:#38bdf8"><strong>🎯 매매 전략(참고):</strong> {html.escape(plan_txt)}</p></div>
 {screener_html}
+{us_gainers_html}
 <div class="card"><h3>🏭 필라델피아 반도체(SOX) 30종목 (상승 {adv} / 하락 {dec})</h3>
 <div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th>섹터</th><th style="text-align:right">현재가</th><th style="text-align:right">1일</th><th style="text-align:right">5일</th><th style="text-align:right">RSI(14)</th></tr></thead>
 <tbody>{sox_rows}</tbody></table></div></div>
