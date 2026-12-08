@@ -70,8 +70,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
 </div>
 <div class="card"><h3>🚀 오늘 급등 유망주 (사전 포착 TOP 15)</h3>
 <p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 거래량 선행 유입(≥1.3배) + 상승 초입(+0.5%~+7.5%) + 주가≥$5 · 시총≥$300M</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">시총</th><th style="text-align:right">유망점수</th></tr></thead>
-<tbody id="preBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
+<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">매수 참고가</th><th style="text-align:right">목표(매도가)</th><th style="text-align:right">손절가</th><th style="text-align:right">거래량비</th><th style="text-align:right">유망점수</th></tr></thead>
+<tbody id="preBody"><tr><td colspan="9" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
 <div class="card"><h3>🇺🇸 미국 전체 진짜 급등주 (가짜 급등 필터링 TOP 15)</h3>
 <p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 주가≥$5 · 시총≥$300M · 평균거래량≥20만 · 거래량비≥1.8배 · 상승률≥+4%</p>
 <div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">시총</th></tr></thead>
@@ -86,8 +86,8 @@ async function loadSurge(){
     document.getElementById('ts').textContent = '업데이트: ' + d.updatedAt;
     var pb = document.getElementById('preBody');
     pb.innerHTML = d.pre.length ? d.pre.map(g =>
-      `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right">$${g.MarketCapB.toFixed(2)}B</td><td style="text-align:right;color:#fbbf24">${g.Score}</td></tr>`
-    ).join('') : '<tr><td colspan="7" style="color:#94a3b8">현재 조건에 맞는 사전 포착 종목이 없습니다.</td></tr>';
+      `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">$${g.BuyLow.toFixed(2)}~$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">$${g.TargetPrice.toFixed(2)} (+${g.TargetPct}%)</td><td style="text-align:right;color:#fb7185">$${g.StopPrice.toFixed(2)}</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right;color:#fbbf24">${g.Score}</td></tr>`
+    ).join('') : '<tr><td colspan="9" style="color:#94a3b8">현재 조건에 맞는 사전 포착 종목이 없습니다.</td></tr>';
     var gb = document.getElementById('gainBody');
     gb.innerHTML = d.gainers.length ? d.gainers.map(g =>
       `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right">$${g.MarketCapB.toFixed(2)}B</td></tr>`
