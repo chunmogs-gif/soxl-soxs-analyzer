@@ -65,61 +65,25 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
 .btn{cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700}
 </style></head><body><div class="wrap">
 <div class="top">
-  <div><h1 style="margin:0;font-size:21px">🚀 미국 급등 유망주 실시간 스캐너</h1><span id="ts" style="color:#94a3b8;font-size:12.5px">불러오는 중...</span><div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
-</div>
+  <div><h1 style="margin:0;font-size:21px">🚀 미국 급등 유망주 실시간 스캐너</h1><span id="ts" style="color:#94a3b8;font-size:12.5px">불러오는 중...</span></div>
   <div style="display:flex;gap:8px;align-items:center">
     <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="autoChk" checked> 30초 자동갱신</label>
     <button class="btn" onclick="loadSurge()">🔄 지금 새로고침</button>
     <a href="/" style="color:#38bdf8;font-size:13px;text-decoration:none;margin-left:6px">← 전체 분석</a>
-  <div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
-</div>
-<div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
+  </div>
 </div>
 <div class="card"><h3>🚀 오늘 급등 유망주 (사전 포착 TOP 15)</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 거래량 선행 유입(≥1.3배) + 상승 초입(+0.5%~+7.5%) + 주가≥$5 · 시총≥$300M</p>
+<p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 거래량 선행 유입(≥1.3배) + 상승 초입(+2.0%~+15.0%) + 주가≥$5 · 시총≥$300M</p>
 <div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">매수 참고가</th><th style="text-align:right">목표(매도가)</th><th style="text-align:right">손절가</th><th style="text-align:right">거래량비</th><th style="text-align:right">유망점수</th></tr></thead>
-<tbody id="preBody"><tr><td colspan="9" style="color:#94a3b8">로딩 중...</td></tr></tbody></table><div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
-</div><div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
-</div>
+<tbody id="preBody"><tr><td colspan="9" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
 <div class="card"><h3>🇺🇸 미국 전체 진짜 급등주 (가짜 급등 필터링 TOP 15)</h3>
 <p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 주가≥$5 · 시총≥$300M · 평균거래량≥20만 · 거래량비≥1.8배 · 상승률≥+4%</p>
 <div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">시총</th></tr></thead>
-<tbody id="gainBody"><tr><td colspan="6" style="color:#94a3b8">로딩 중...</td></tr></tbody></table><div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
-</div><div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
-</div>
+<tbody id="gainBody"><tr><td colspan="6" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
 <div class="card" style="border-color:rgba(245,158,11,0.5)"><h3>⚡ 초소형 · 거래량 폭발 급등주 TOP 10 (JLHL 스타일)</h3>
 <p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 주가≥$1 · 당일 거래량≥50만주 · 거래량비≥3.0배 · 상승률≥+10% (고위험·고변동 주의)</p>
 <div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">거래량</th><th style="text-align:right">시총</th></tr></thead>
-<tbody id="expBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table><div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
-</div><div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
-</div>
+<tbody id="expBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
 <div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
 <p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
 <div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
