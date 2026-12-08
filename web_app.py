@@ -100,9 +100,10 @@ async function loadSurge(){
     var d = await r.json();
     document.getElementById('ts').textContent = '업데이트: ' + d.updatedAt;
     var pb = document.getElementById('preBody');
-    pb.innerHTML = d.pre.length ? d.pre.map(g =>
-      `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">$${g.BuyLow.toFixed(2)}~$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">$${g.TargetPrice.toFixed(2)} (+${g.TargetPct}%)</td><td style="text-align:right;color:#fb7185">$${g.StopPrice.toFixed(2)}</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right;color:#fbbf24">${g.Score}</td></tr>`
-    ).join('') : '<tr><td colspan="9" style="color:#94a3b8">현재 조건에 맞는 사전 포착 종목이 없습니다.</td></tr>';
+    pb.innerHTML = d.pre.length ? d.pre.map(g => {
+      var badges = (g.AboveMa50 ? ' 📈50일선위' : '') + (g.PreChg >= 1.0 ? ` 🌅프리+${g.PreChg}%` : '');
+      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}<span style="font-size:11px;color:#fbbf24">${badges}</span></td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">$${g.BuyLow.toFixed(2)}~$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">$${g.TargetPrice.toFixed(2)} (+${g.TargetPct}%)</td><td style="text-align:right;color:#fb7185">$${g.StopPrice.toFixed(2)}</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right;color:#fbbf24">${g.Score}</td></tr>`;
+    }).join('') : '<tr><td colspan="9" style="color:#94a3b8">현재 조건에 맞는 사전 포착 종목이 없습니다.</td></tr>';
     var gb = document.getElementById('gainBody');
     gb.innerHTML = d.gainers.length ? d.gainers.map(g =>
       `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right">$${g.MarketCapB.toFixed(2)}B</td></tr>`

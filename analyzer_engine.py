@@ -188,9 +188,13 @@ def fetch_us_prebreakout_candidates(limit: int = 10) -> list[dict]:
                     if wick_pos < 0.65:
                         continue
                     high52 = float(q.get("fiftyTwoWeekHigh") or 0.0)
+                    ma50 = float(q.get("fiftyDayAverage") or 0.0)
+                    pre_chg = float(q.get("preMarketChangePercent") or 0.0)
                     near52_bonus = 12.0 if (high52 > 0 and (price / high52) >= 0.90) else 0.0
+                    ma50_bonus = 8.0 if (ma50 > 0 and price > ma50) else 0.0
+                    pre_bonus = max(0.0, pre_chg * 3.0) if pre_chg >= 1.0 else 0.0
                     midcap_bonus = 8.0 if (300_000_000 <= mcap <= 20_000_000_000) else 0.0
-                    score = round((vol_ratio * 20.0) + (chg * 4.0) + near52_bonus + midcap_bonus, 1)
+                    score = round((vol_ratio * 20.0) + (chg * 4.0) + near52_bonus + ma50_bonus + pre_bonus + midcap_bonus, 1)
                     day_range_pct = (((day_h - day_l) / price) * 100.0) if (day_h > day_l and price > 0) else 5.0
                     v = max(3.5, min(15.0, day_range_pct)) / 100.0
                     buy_low = round(price * (1.0 - 0.30 * v), 2)
@@ -209,6 +213,8 @@ def fetch_us_prebreakout_candidates(limit: int = 10) -> list[dict]:
                         "TargetPrice": target_p,
                         "TargetPct": target_pct,
                         "StopPrice": stop_p,
+                        "PreChg": round(pre_chg, 2),
+                        "AboveMa50": (ma50 > 0 and price > ma50),
                     })
         except Exception:
             continue
