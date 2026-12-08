@@ -17,14 +17,16 @@ _is_refreshing = False
 _last_error = ""
 
 INJECTED_TOOLBAR = """
-<div id="live-web-bar" style="position:fixed;top:14px;right:14px;z-index:9999;display:flex;gap:8px;align-items:center;background:rgba(15,23,42,0.92);border:1px solid #38bdf8;border-radius:999px;padding:6px 12px;box-shadow:0 4px 16px rgba(0,0,0,0.45);font-family:sans-serif;">
-  <a href="/surge" target="_blank" style="text-decoration:none;background:#0f766e;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">🚀 급등유망주 전용창</a>
-  <button id="btn-live-refresh" onclick="triggerLiveRefresh()" style="cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:700;">🔄 지금 실시간 다시 분석</button>
-  <span id="live-refresh-status" style="font-size:12px;color:#cbd5e1;display:none;"></span>
-<div class="card" style="border-color:rgba(244,63,94,0.5)"><h3>💥 숏스퀴즈 · 숏커버링 의심 최종 후보 TOP 5</h3>
-<p style="color:#94a3b8;font-size:12px;margin-top:0">복합 분석: 52주 고점 대비 -25% 이상 눌림 + 거래량 ≥ 2.0배 폭발 + +4% 이상 양봉(윗꼬리 짧음) + 시총 $100M~$10B</p>
-<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">52주고점대비</th><th style="text-align:right">거래량비</th><th style="text-align:right">스퀴즈점수</th></tr></thead>
-<tbody id="sqBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
+<div id="live-web-bar" style="max-width:1100px;margin:0 auto 14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px 14px;font-family:sans-serif;">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+    <a href="/" style="text-decoration:none;background:#334155;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">📊 SOXL vs SOXS</a>
+    <a href="/surge" style="text-decoration:none;background:#0f766e;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">🚀 급등유망주</a>
+    <a href="/watch" style="text-decoration:none;background:#b45309;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">⏱️ CMCSA·MOD·XTND 5분봉</a>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <button id="btn-live-refresh" onclick="triggerLiveRefresh()" style="cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:700;">🔄 지금 실시간 다시 분석</button>
+    <span id="live-refresh-status" style="font-size:12px;color:#cbd5e1;display:none;"></span>
+  </div>
 </div>
 <script>
 async function triggerLiveRefresh() {
