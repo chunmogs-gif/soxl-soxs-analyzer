@@ -122,6 +122,18 @@ def fetch_ticker(t: dict) -> dict:
     return base
 
 
+def get_us_session_elapsed_ratio() -> float:
+    """Return fraction of US regular session (09:30-16:00 ET = 390m) elapsed so intraday volume ratios work right at open."""
+    now_et = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5)))
+    if now_et.weekday() >= 5:
+        return 1.0
+    mins = now_et.hour * 60 + now_et.minute
+    # 09:30 ET = 570, 16:00 ET = 960
+    if 570 <= mins < 960:
+        return max(0.05, min(1.0, (mins - 570) / 390.0))
+    return 1.0
+
+
 def fetch_us_quality_gainers(limit: int = 10) -> list[dict]:
     """Fetch US day_gainers and filter out illiquid/penny/micro-cap fake spikes."""
     url = "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=day_gainers&count=50"
@@ -137,7 +149,7 @@ def fetch_us_quality_gainers(limit: int = 10) -> list[dict]:
             avg_vol = float(q.get("averageDailyVolume3Month") or 0.0)
             if price < 5.0 or chg < 4.0 or mcap < 300_000_000 or avg_vol < 200_000:
                 continue
-            vol_ratio = vol / avg_vol
+            vol_ratio = vol / (avg_vol * get_us_session_elapsed_ratio())
             if vol_ratio < 1.8:
                 continue
             out.append({
@@ -179,7 +191,7 @@ def fetch_us_prebreakout_candidates(limit: int = 10) -> list[dict]:
                 avg_vol = float(q.get("averageDailyVolume3Month") or 0.0)
                 if price < 5.0 or mcap < 300_000_000 or avg_vol < 300_000:
                     continue
-                vol_ratio = vol / avg_vol
+                vol_ratio = vol / (avg_vol * get_us_session_elapsed_ratio())
                 # Early-breakout sweet spot: volume >= 1.3x and 2.0% <= chg <= 15.0%
                 if vol_ratio >= 1.3 and 2.0 <= chg <= 15.0:
                     day_h = float(q.get("regularMarketDayHigh") or price)
@@ -244,9 +256,9 @@ def fetch_us_explosive_smallcaps(limit: int = 10) -> list[dict]:
                 mcap = float(q.get("marketCap") or 0.0)
                 vol = float(q.get("regularMarketVolume") or 0.0)
                 avg_vol = float(q.get("averageDailyVolume3Month") or 0.0)
-                if price < 1.0 or chg < 10.0 or vol < 500_000:
+                if price < 1.0 or chg < 10.0 or vol < 200_000:
                     continue
-                vol_ratio = (vol / avg_vol) if avg_vol > 0 else 10.0
+                vol_ratio = (vol / (avg_vol * get_us_session_elapsed_ratio())) if avg_vol > 0 else 10.0
                 if vol_ratio < 3.0:
                     continue
                 out.append({
@@ -295,7 +307,7 @@ def fetch_us_short_squeeze_candidates(limit: int = 5) -> list[dict]:
                 dd52 = ((price - high52) / high52) * 100.0
                 if dd52 > -25.0:
                     continue
-                vol_ratio = (vol / avg_vol) if avg_vol > 0 else 5.0
+                vol_ratio = (vol / (avg_vol * get_us_session_elapsed_ratio())) if avg_vol > 0 else 5.0
                 if vol_ratio < 2.0:
                     continue
                 wick_pos = ((price - day_l) / (day_h - day_l)) if day_h > day_l else 1.0
