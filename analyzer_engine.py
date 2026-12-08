@@ -182,7 +182,15 @@ def fetch_us_prebreakout_candidates(limit: int = 10) -> list[dict]:
                 vol_ratio = vol / avg_vol
                 # Early-breakout sweet spot: volume >= 1.3x and 0.5% <= chg <= 7.5%
                 if vol_ratio >= 1.3 and 0.5 <= chg <= 7.5:
-                    score = round((vol_ratio * 20.0) + (chg * 4.0), 1)
+                    day_h = float(q.get("regularMarketDayHigh") or price)
+                    day_l = float(q.get("regularMarketDayLow") or price)
+                    wick_pos = ((price - day_l) / (day_h - day_l)) if day_h > day_l else 1.0
+                    if wick_pos < 0.65:
+                        continue
+                    high52 = float(q.get("fiftyTwoWeekHigh") or 0.0)
+                    near52_bonus = 12.0 if (high52 > 0 and (price / high52) >= 0.90) else 0.0
+                    midcap_bonus = 8.0 if (300_000_000 <= mcap <= 20_000_000_000) else 0.0
+                    score = round((vol_ratio * 20.0) + (chg * 4.0) + near52_bonus + midcap_bonus, 1)
                     candidates.append({
                         "Symbol": sym,
                         "Name": q.get("shortName") or q.get("longName") or sym,
