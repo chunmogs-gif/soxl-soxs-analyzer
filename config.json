@@ -1,0 +1,113 @@
+{
+  "lookbackHours": 48,
+  "maxItemsPerFeed": 25,
+  "neutralThreshold": 12,
+  "weights": {
+    "news": 0.35,
+    "momentum": 0.25,
+    "breadth": 0.15,
+    "leading": 0.15,
+    "macro": 0.10
+  },
+  "feeds": [
+    {
+      "id": "sector_en",
+      "label": "반도체 섹터 · ETF (영문)",
+      "lang": "en",
+      "weight": 1.25,
+      "url": "https://news.google.com/rss/search?q=SOXL+OR+SOXS+OR+%22PHLX+Semiconductor%22+OR+%22semiconductor+stocks%22+OR+%22chip+stocks%22&hl=en-US&gl=US&ceid=US:en"
+    },
+    {
+      "id": "leaders_en",
+      "label": "핵심 반도체 기업 (영문)",
+      "lang": "en",
+      "weight": 1.15,
+      "url": "https://news.google.com/rss/search?q=NVIDIA+OR+Broadcom+OR+AMD+OR+Micron+OR+TSMC+stock&hl=en-US&gl=US&ceid=US:en"
+    },
+    {
+      "id": "macro_en",
+      "label": "거시경제 · 금리 · 수출규제 (영문)",
+      "lang": "en",
+      "weight": 0.90,
+      "url": "https://news.google.com/rss/search?q=%22Federal+Reserve%22+OR+%22interest+rate%22+OR+%22chip+export%22+OR+%22AI+spending%22+stocks&hl=en-US&gl=US&ceid=US:en"
+    },
+    {
+      "id": "sector_ko",
+      "label": "반도체 · 미장 뉴스 (한글)",
+      "lang": "ko",
+      "weight": 1.00,
+      "url": "https://news.google.com/rss/search?q=%EB%B0%98%EB%8F%84%EC%B2%B4+OR+%EC%97%94%EB%B9%84%EB%94%94%EC%95%84+OR+%ED%95%84%EB%9D%BC%EB%8D%B8%ED%94%BC%EC%95%84+%EB%B0%98%EB%8F%84%EC%B2%B4+OR+SOXL+OR+SOXS&hl=ko&gl=KR&ceid=KR:ko"
+    },
+    {
+      "id": "kr_semi",
+      "label": "한국 반도체 · HBM · 소부장 (한글)",
+      "lang": "ko",
+      "weight": 0.95,
+      "url": "https://news.google.com/rss/search?q=%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90+OR+SK%ED%95%98%EC%9D%B4%EB%8B%89%EC%8A%A4+OR+%ED%95%9C%EB%AF%B8%EB%B0%98%EB%8F%84%EC%B2%B4+OR+HBM+%EB%B0%98%EB%8F%84%EC%B2%B4&hl=ko&gl=KR&ceid=KR:ko"
+    }
+  ],
+  "benchmarks": [
+    { "symbol": "SOXL", "name": "Direxion 반도체 3배 레버리지", "role": "etf_bull", "sector": "레버리지 ETF" },
+    { "symbol": "SOXS", "name": "Direxion 반도체 3배 인버스", "role": "etf_bear", "sector": "인버스 ETF" },
+    { "symbol": "^SOX", "name": "필라델피아 반도체 지수", "role": "index", "sector": "벤치마크 지수" },
+    { "symbol": "SOXX", "name": "iShares 반도체 ETF", "role": "index_etf", "sector": "섹터 ETF" },
+    { "symbol": "^VIX", "name": "변동성 지수 (VIX)", "role": "macro_vix", "sector": "거시/변동성" },
+    { "symbol": "^TNX", "name": "미국 10년물 국채금리", "role": "macro_yield", "sector": "거시/금리" }
+  ],
+  "leadingTickers": [
+    { "symbol": "NQ=F", "name": "나스닥 100 선물", "role": "future", "sector": "선행 선물" },
+    { "symbol": "ES=F", "name": "S&P 500 선물", "role": "future", "sector": "선행 선물" },
+    { "symbol": "QQQ",  "name": "나스닥 100 ETF", "role": "rel_base", "sector": "비교 벤치마크" },
+    { "symbol": "DX-Y.NYB", "name": "달러 인덱스 (DXY)", "role": "macro_dxy", "sector": "거시/환율" },
+    { "symbol": "KRW=X", "name": "원/달러 환율", "role": "macro_krw", "sector": "거시/환율" },
+    { "symbol": "^IRX", "name": "미국 단기국채(13주)", "role": "macro_short", "sector": "거시/금리" },
+    { "symbol": "005930.KS", "name": "삼성전자", "role": "asia_semi", "sector": "아시아 반도체" },
+    { "symbol": "000660.KS", "name": "SK하이닉스", "role": "asia_semi", "sector": "아시아 반도체" }
+  ],
+  "sox30": [
+    { "symbol": "NVDA", "name": "엔비디아", "sector": "AI·팹리스", "weight": 0.10 },
+    { "symbol": "AVGO", "name": "브로드컴", "sector": "AI·팹리스", "weight": 0.09 },
+    { "symbol": "TSM",  "name": "TSMC", "sector": "파운드리·IDM", "weight": 0.08 },
+    { "symbol": "ASML", "name": "ASML", "sector": "장비·소재", "weight": 0.07 },
+    { "symbol": "AMD",  "name": "AMD", "sector": "AI·팹리스", "weight": 0.06 },
+    { "symbol": "MU",   "name": "마이크론", "sector": "메모리", "weight": 0.05 },
+    { "symbol": "QCOM", "name": "퀄컴", "sector": "AI·팹리스", "weight": 0.05 },
+    { "symbol": "TXN",  "name": "텍사스인스트루먼트", "sector": "아날로그·전력", "weight": 0.04 },
+    { "symbol": "AMAT", "name": "어플라이드머티리얼즈", "sector": "장비·소재", "weight": 0.04 },
+    { "symbol": "LRCX", "name": "램리서치", "sector": "장비·소재", "weight": 0.04 },
+    { "symbol": "KLAC", "name": "KLA", "sector": "장비·소재", "weight": 0.04 },
+    { "symbol": "ADI",  "name": "아날로그디바이시스", "sector": "아날로그·전력", "weight": 0.035 },
+    { "symbol": "ARM",  "name": "ARM 홀딩스", "sector": "AI·팹리스", "weight": 0.035 },
+    { "symbol": "INTC", "name": "인텔", "sector": "파운드리·IDM", "weight": 0.035 },
+    { "symbol": "MRVL", "name": "마벨테크놀로지", "sector": "AI·팹리스", "weight": 0.03 },
+    { "symbol": "NXPI", "name": "NXP 반도체", "sector": "아날로그·전력", "weight": 0.025 },
+    { "symbol": "MPWR", "name": "모놀리식파워", "sector": "아날로그·전력", "weight": 0.02 },
+    { "symbol": "TER",  "name": "테라다인", "sector": "장비·소재", "weight": 0.015 },
+    { "symbol": "ON",   "name": "온세미컨덕터", "sector": "아날로그·전력", "weight": 0.015 },
+    { "symbol": "MCHP", "name": "마이크로칩", "sector": "아날로그·전력", "weight": 0.015 },
+    { "symbol": "ENTG", "name": "인테그리스", "sector": "장비·소재", "weight": 0.015 },
+    { "symbol": "COHR", "name": "코히런트", "sector": "장비·소재", "weight": 0.015 },
+    { "symbol": "ALAB", "name": "아스테라랩스", "sector": "AI·팹리스", "weight": 0.015 },
+    { "symbol": "CRDO", "name": "크레도테크놀로지", "sector": "AI·팹리스", "weight": 0.015 },
+    { "symbol": "RMBS", "name": "램버스", "sector": "메모리", "weight": 0.01 },
+    { "symbol": "NVMI", "name": "노바", "sector": "장비·소재", "weight": 0.01 },
+    { "symbol": "GFS",  "name": "글로벌파운드리", "sector": "파운드리·IDM", "weight": 0.01 },
+    { "symbol": "LSCC", "name": "래티스반도체", "sector": "아날로그·전력", "weight": 0.01 },
+    { "symbol": "SWKS", "name": "스카이웍스", "sector": "아날로그·전력", "weight": 0.01 },
+    { "symbol": "QRVO", "name": "코보", "sector": "아날로그·전력", "weight": 0.01 }
+  ],
+  "krSemis": [
+    { "symbol": "005930.KS", "name": "삼성전자", "sector": "종합반도체·메모리", "weight": 0.28 },
+    { "symbol": "000660.KS", "name": "SK하이닉스", "sector": "HBM·메모리", "weight": 0.25 },
+    { "symbol": "042700.KS", "name": "한미반도체", "sector": "HBM 장비", "weight": 0.10 },
+    { "symbol": "009150.KS", "name": "삼성전기", "sector": "기판·부품", "weight": 0.06 },
+    { "symbol": "007660.KS", "name": "이수페타시스", "sector": "AI 기판", "weight": 0.06 },
+    { "symbol": "058470.KQ", "name": "리노공업", "sector": "테스트 소켓", "weight": 0.05 },
+    { "symbol": "403870.KQ", "name": "HPSP", "sector": "고압어닐링 장비", "weight": 0.05 },
+    { "symbol": "039030.KQ", "name": "이오테크닉스", "sector": "레이저 장비", "weight": 0.04 },
+    { "symbol": "036930.KQ", "name": "주성엔지니어링", "sector": "증착 장비", "weight": 0.03 },
+    { "symbol": "084370.KQ", "name": "유진테크", "sector": "전공정 장비", "weight": 0.03 },
+    { "symbol": "000990.KS", "name": "DB하이텍", "sector": "파운드리", "weight": 0.03 },
+    { "symbol": "091160.KS", "name": "KODEX 반도체", "sector": "국내 ETF", "weight": 0.02 }
+  ]
+}
