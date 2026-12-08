@@ -69,6 +69,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
   <div style="display:flex;gap:8px;align-items:center">
     <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="autoChk" checked> 30초 자동갱신</label>
     <button class="btn" onclick="loadSurge()">🔄 지금 새로고침</button>
+    <a href="/watch" style="color:#fbbf24;font-size:13px;text-decoration:none;margin-left:6px">⏱️ CMCSA·MOD 5분봉</a>
     <a href="/" style="color:#38bdf8;font-size:13px;text-decoration:none;margin-left:6px">← 전체 분석</a>
   </div>
 </div>
@@ -121,6 +122,54 @@ setInterval(function(){ if(document.getElementById('autoChk').checked) loadSurge
 </script></body></html>"""
 
 
+WATCH_PAGE_HTML = """<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>⏱️ CMCSA · MOD 5분 단위 실시간 추적</title>
+<style>
+body{margin:0;padding:18px;background:#0f172a;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif}
+.wrap{max-width:1050px;margin:0 auto}.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{padding:6px 8px;border-bottom:1px solid #334155;text-align:left}th{color:#94a3b8}
+.btn{cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700}
+</style></head><body><div class="wrap">
+<div class="top">
+  <div><h1 style="margin:0;font-size:20px">⏱️ CMCSA · MOD 5분 단위 가격 변동</h1><span id="wts" style="color:#94a3b8;font-size:12.5px">불러오는 중...</span></div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="wAuto" checked> 60초 자동갱신</label>
+    <button class="btn" onclick="loadWatch()">🔄 새로고침</button>
+    <a href="/surge" style="color:#38bdf8;font-size:13px;text-decoration:none">← 급등주</a>
+  </div>
+</div>
+<div id="watchGrid" class="grid"></div>
+</div>
+<script>
+async function loadWatch(){
+  document.getElementById('wts').textContent = '5분봉 데이터 조회 중...';
+  try{
+    var r = await fetch('/api/watch');
+    var d = await r.json();
+    document.getElementById('wts').textContent = '업데이트: ' + d.updatedAt + ' (최신 5분봉 상단)';
+    document.getElementById('watchGrid').innerHTML = d.items.map(it => {
+      var cCls = it.ChangePct >= 0 ? '#34d399' : '#fb7185';
+      var sign = it.ChangePct >= 0 ? '+' : '';
+      var rows = it.Bars.map(b => {
+        var bCls = b.DiffPct > 0 ? '#34d399' : (b.DiffPct < 0 ? '#fb7185' : '#94a3b8');
+        var bSign = b.DiffPct > 0 ? '+' : '';
+        return `<tr><td>${b.TimeKst}</td><td style="text-align:right;font-weight:700">$${b.Price.toFixed(2)}</td><td style="text-align:right;color:${bCls}">${bSign}${b.DiffPrice.toFixed(2)} (${bSign}${b.DiffPct.toFixed(2)}%)</td><td style="text-align:right;color:#94a3b8">${b.Volume.toLocaleString()}</td></tr>`;
+      }).join('');
+      return `<div class="card"><h2 style="margin:0 0 6px">${it.Symbol} <span style="font-size:18px;color:${cCls}">$${it.Price.toFixed(2)} (${sign}${it.ChangePct.toFixed(2)}%)</span></h2>
+      <div style="overflow-x:auto;max-height:460px;overflow-y:auto"><table><thead><tr><th>시간 (KST)</th><th style="text-align:right">가격</th><th style="text-align:right">직전 5분 대비</th><th style="text-align:right">거래량</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    }).join('');
+  }catch(e){
+    document.getElementById('wts').textContent = '조회 오류';
+  }
+}
+loadWatch();
+setInterval(function(){ if(document.getElementById('wAuto').checked) loadWatch(); }, 60000);
+</script></body></html>"""
+
+
 class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/status":
@@ -135,6 +184,23 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             squeeze = analyzer_engine.fetch_us_short_squeeze_candidates(limit=5)
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
             self._send_json({"ok": True, "updatedAt": kst, "pre": pre, "gainers": gainers, "explosive": explosive, "squeeze": squeeze})
+            return
+
+        if self.path == "/api/watch":
+            import analyzer_engine
+            items = analyzer_engine.fetch_5m_watch(["CMCSA", "MOD"])
+            kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
+            self._send_json({"ok": True, "updatedAt": kst, "items": items})
+            return
+
+        if self.path == "/watch":
+            data = WATCH_PAGE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if self.path == "/surge":

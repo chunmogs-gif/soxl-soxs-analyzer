@@ -312,6 +312,59 @@ def fetch_us_short_squeeze_candidates(limit: int = 5) -> list[dict]:
     return out[:limit]
 
 
+def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
+    """Fetch 5-minute intraday/extended-hours price bars for watched tickers."""
+    if not symbols:
+        symbols = ["CMCSA", "MOD"]
+    kst_tz = datetime.timezone(datetime.timedelta(hours=9))
+    out = []
+    for sym in symbols:
+        enc = urllib.parse.quote(sym, safe="")
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{enc}?range=1d&interval=5m&includePrePost=true"
+        item = {"Symbol": sym, "Price": 0.0, "PrevClose": 0.0, "ChangePct": 0.0, "Bars": [], "Ok": False}
+        try:
+            data = fetch_json(url, timeout=10)
+            res = data["chart"]["result"][0]
+            meta = res.get("meta", {})
+            ts_list = res.get("timestamp") or []
+            q = (res.get("indicators", {}).get("quote") or [{}])[0]
+            closes = q.get("close") or []
+            vols = q.get("volume") or []
+            prev = float(meta.get("chartPreviousClose") or meta.get("regularMarketPrice") or 0.0)
+            bars = []
+            prev_bar_c = None
+            for i, ts in enumerate(ts_list):
+                c = closes[i] if i < len(closes) else None
+                if c is None:
+                    continue
+                c_val = float(c)
+                v_val = int(vols[i]) if i < len(vols) and vols[i] is not None else 0
+                dt_kst = datetime.datetime.fromtimestamp(int(ts), tz=kst_tz).strftime("%m-%d %H:%M")
+                diff_p = (c_val - prev_bar_c) if prev_bar_c is not None else 0.0
+                diff_pct = ((diff_p / prev_bar_c) * 100.0) if (prev_bar_c and prev_bar_c > 0) else 0.0
+                bars.append({
+                    "TimeKst": dt_kst,
+                    "Price": round(c_val, 2),
+                    "DiffPrice": round(diff_p, 2),
+                    "DiffPct": round(diff_pct, 2),
+                    "Volume": v_val,
+                })
+                prev_bar_c = c_val
+            latest_p = bars[-1]["Price"] if bars else float(meta.get("regularMarketPrice") or 0.0)
+            chg_pct = ((latest_p - prev) / prev * 100.0) if prev > 0 else 0.0
+            item.update({
+                "Price": round(latest_p, 2),
+                "PrevClose": round(prev, 2),
+                "ChangePct": round(chg_pct, 2),
+                "Bars": list(reversed(bars[-36:])),
+                "Ok": True,
+            })
+        except Exception:
+            pass
+        out.append(item)
+    return out
+
+
 def fetch_news(feeds: list[dict], lookback_hours: int = 48, max_per_feed: int = 25) -> list[dict]:
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     cutoff = now_utc - datetime.timedelta(hours=lookback_hours)
