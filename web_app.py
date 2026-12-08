@@ -18,6 +18,7 @@ _last_error = ""
 
 INJECTED_TOOLBAR = """
 <div id="live-web-bar" style="position:fixed;top:14px;right:14px;z-index:9999;display:flex;gap:8px;align-items:center;background:rgba(15,23,42,0.92);border:1px solid #38bdf8;border-radius:999px;padding:6px 12px;box-shadow:0 4px 16px rgba(0,0,0,0.45);font-family:sans-serif;">
+  <a href="/surge" target="_blank" style="text-decoration:none;background:#0f766e;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">🚀 급등유망주 전용창</a>
   <button id="btn-live-refresh" onclick="triggerLiveRefresh()" style="cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:700;">🔄 지금 실시간 다시 분석</button>
   <span id="live-refresh-status" style="font-size:12px;color:#cbd5e1;display:none;"></span>
 </div>
@@ -49,10 +50,78 @@ async function triggerLiveRefresh() {
 """
 
 
+SURGE_PAGE_HTML = """<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🚀 미국 급등 유망주 실시간 스캐너</title>
+<style>
+body{margin:0;padding:20px;background:#0f172a;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif}
+.wrap{max-width:1050px;margin:0 auto}.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:18px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid #334155;text-align:left}th{color:#94a3b8}
+.btn{cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700}
+</style></head><body><div class="wrap">
+<div class="top">
+  <div><h1 style="margin:0;font-size:21px">🚀 미국 급등 유망주 실시간 스캐너</h1><span id="ts" style="color:#94a3b8;font-size:12.5px">불러오는 중...</span></div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="autoChk" checked> 30초 자동갱신</label>
+    <button class="btn" onclick="loadSurge()">🔄 지금 새로고침</button>
+    <a href="/" style="color:#38bdf8;font-size:13px;text-decoration:none;margin-left:6px">← 전체 분석</a>
+  </div>
+</div>
+<div class="card"><h3>🚀 오늘 급등 유망주 (사전 포착 TOP 15)</h3>
+<p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 거래량 선행 유입(≥1.3배) + 상승 초입(+0.5%~+7.5%) + 주가≥$5 · 시총≥$300M</p>
+<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">시총</th><th style="text-align:right">유망점수</th></tr></thead>
+<tbody id="preBody"><tr><td colspan="7" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
+<div class="card"><h3>🇺🇸 미국 전체 진짜 급등주 (가짜 급등 필터링 TOP 15)</h3>
+<p style="color:#94a3b8;font-size:12px;margin-top:0">조건: 주가≥$5 · 시총≥$300M · 평균거래량≥20만 · 거래량비≥1.8배 · 상승률≥+4%</p>
+<div style="overflow-x:auto"><table><thead><tr><th>티커</th><th>종목명</th><th style="text-align:right">현재가</th><th style="text-align:right">등락률</th><th style="text-align:right">거래량비</th><th style="text-align:right">시총</th></tr></thead>
+<tbody id="gainBody"><tr><td colspan="6" style="color:#94a3b8">로딩 중...</td></tr></tbody></table></div></div>
+</div>
+<script>
+async function loadSurge(){
+  document.getElementById('ts').textContent = '실시간 데이터 조회 중...';
+  try{
+    var r = await fetch('/api/surge');
+    var d = await r.json();
+    document.getElementById('ts').textContent = '업데이트: ' + d.updatedAt;
+    var pb = document.getElementById('preBody');
+    pb.innerHTML = d.pre.length ? d.pre.map(g =>
+      `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right">$${g.MarketCapB.toFixed(2)}B</td><td style="text-align:right;color:#fbbf24">${g.Score}</td></tr>`
+    ).join('') : '<tr><td colspan="7" style="color:#94a3b8">현재 조건에 맞는 사전 포착 종목이 없습니다.</td></tr>';
+    var gb = document.getElementById('gainBody');
+    gb.innerHTML = d.gainers.length ? d.gainers.map(g =>
+      `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(g.Symbol)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${g.Symbol}</a></td><td>${g.Name}</td><td style="text-align:right">$${g.Price.toFixed(2)}</td><td style="text-align:right;color:#34d399;font-weight:700">+${g.ChangePct.toFixed(2)}%</td><td style="text-align:right">${g.VolRatio.toFixed(2)}x</td><td style="text-align:right">$${g.MarketCapB.toFixed(2)}B</td></tr>`
+    ).join('') : '<tr><td colspan="6" style="color:#94a3b8">현재 조건에 맞는 급등주가 없습니다.</td></tr>';
+  }catch(e){
+    document.getElementById('ts').textContent = '조회 오류';
+  }
+}
+loadSurge();
+setInterval(function(){ if(document.getElementById('autoChk').checked) loadSurge(); }, 30000);
+</script></body></html>"""
+
+
 class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/status":
             self._send_json({"ok": True, "refreshing": _is_refreshing, "error": _last_error})
+            return
+
+        if self.path == "/api/surge":
+            import analyzer_engine
+            pre = analyzer_engine.fetch_us_prebreakout_candidates(limit=15)
+            gainers = analyzer_engine.fetch_us_quality_gainers(limit=15)
+            kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
+            self._send_json({"ok": True, "updatedAt": kst, "pre": pre, "gainers": gainers})
+            return
+
+        if self.path == "/surge":
+            data = SURGE_PAGE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if self.path in ("/", "/index.html"):
