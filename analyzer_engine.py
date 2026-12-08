@@ -180,8 +180,8 @@ def fetch_us_prebreakout_candidates(limit: int = 10) -> list[dict]:
                 if price < 5.0 or mcap < 300_000_000 or avg_vol < 300_000:
                     continue
                 vol_ratio = vol / avg_vol
-                # Early-breakout sweet spot: volume >= 1.3x and 0.5% <= chg <= 7.5%
-                if vol_ratio >= 1.3 and 0.5 <= chg <= 7.5:
+                # Early-breakout sweet spot: volume >= 1.3x and 2.0% <= chg <= 15.0%
+                if vol_ratio >= 1.3 and 2.0 <= chg <= 15.0:
                     day_h = float(q.get("regularMarketDayHigh") or price)
                     day_l = float(q.get("regularMarketDayLow") or price)
                     wick_pos = ((price - day_l) / (day_h - day_l)) if day_h > day_l else 1.0
@@ -191,12 +191,12 @@ def fetch_us_prebreakout_candidates(limit: int = 10) -> list[dict]:
                     near52_bonus = 12.0 if (high52 > 0 and (price / high52) >= 0.90) else 0.0
                     midcap_bonus = 8.0 if (300_000_000 <= mcap <= 20_000_000_000) else 0.0
                     score = round((vol_ratio * 20.0) + (chg * 4.0) + near52_bonus + midcap_bonus, 1)
-                    day_range_pct = (((day_h - day_l) / price) * 100.0) if (day_h > day_l and price > 0) else 3.5
-                    v = max(2.0, min(12.0, day_range_pct)) / 100.0
+                    day_range_pct = (((day_h - day_l) / price) * 100.0) if (day_h > day_l and price > 0) else 5.0
+                    v = max(3.5, min(15.0, day_range_pct)) / 100.0
                     buy_low = round(price * (1.0 - 0.30 * v), 2)
-                    target_p = round(price * (1.0 + 0.90 * v), 2)
-                    target_pct = round(0.90 * v * 100.0, 1)
-                    stop_p = round(price * (1.0 - 0.60 * v), 2)
+                    target_p = round(price * (1.0 + 1.80 * v), 2)
+                    target_pct = round(1.80 * v * 100.0, 1)
+                    stop_p = round(price * (1.0 - 0.75 * v), 2)
                     candidates.append({
                         "Symbol": sym,
                         "Name": q.get("shortName") or q.get("longName") or sym,
