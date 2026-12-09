@@ -171,6 +171,153 @@ def _ask_chatgpt_async(history_snapshot):
             _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": f"ChatGPT 응답 오류: {exc}", "time": kst_time})
             _chat_next_id += 1
 
+TERRITORY_PAGE_HTML = """<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>🌱 내 영지 정화 (3x3 프로토타입)</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:18px 14px}
+  .wrap{max-width:460px;width:100%}
+  .top{display:flex;justify-content:space-between;align-items:center;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:12px 16px;margin-bottom:14px}
+  .top h1{font-size:17px;font-weight:800;color:#fff}
+  .stats{display:flex;gap:10px;font-size:13.5px;font-weight:700}
+  .badge{background:#0f172a;border:1px solid #334155;border-radius:999px;padding:5px 11px;color:#38bdf8}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:14px;margin-bottom:14px}
+  .tile{aspect-ratio:1;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative;border:2px solid transparent;transition:transform .15s,border-color .15s;user-select:none}
+  .tile:active{transform:scale(0.95)}
+  .tile.grass{background:linear-gradient(135deg,#065f46,#10b981);border-color:#34d399;color:#fff}
+  .tile.weed{background:linear-gradient(135deg,#78350f,#b45309);border-color:#f59e0b;color:#fef3c7}
+  .tile.empty{background:#0f172a;border:2px dashed #475569;color:#94a3b8}
+  .tile .ico{font-size:32px;margin-bottom:4px}
+  .tile .lbl{font-size:11.5px;font-weight:700}
+  @keyframes purifyPop{0%{transform:scale(0.7);box-shadow:0 0 0 0 rgba(52,211,153,0.9)}50%{transform:scale(1.1);box-shadow:0 0 28px 10px rgba(52,211,153,0.6)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+  .purified-anim{animation:purifyPop 0.7s ease-out}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{flex:1;min-width:140px;background:#0284c7;color:#fff;border:none;border-radius:12px;padding:12px;font-size:14px;font-weight:700;cursor:pointer}
+  .btn.sos{background:#d97706}
+  .btn.invite{background:#7c3aed}
+  .toast{margin-top:12px;text-align:center;font-size:13px;color:#34d399;min-height:20px;font-weight:600}
+  #modal{position:fixed;inset:0;background:rgba(15,23,42,0.88);display:none;align-items:center;justify-content:center;padding:18px;z-index:999}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:20px;max-width:360px;width:100%;text-align:center}
+  .card h2{font-size:17px;color:#fff;margin-bottom:8px}
+  .card p{font-size:13px;color:#94a3b8;margin-bottom:14px}
+  .preview{width:100%;height:150px;background:#0f172a;border:1px dashed #475569;border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:12px;overflow:hidden;color:#64748b;font-size:13px}
+  .preview img{width:100%;height:100%;object-fit:cover}
+  .m-btns{display:flex;gap:8px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>🌱 내 영지 (3x3)</h1>
+    <div class="stats">
+      <div class="badge">💧 <span id="dew">3</span></div>
+      <div class="badge">👥 <span id="inv">0</span>/3</div>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="actions">
+    <button class="btn sos" id="sosBtn">🌿 잡초 SOS 링크</button>
+    <button class="btn invite" id="invBtn">👥 이웃 초대 (+1💧)</button>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+<div id="modal">
+  <div class="card">
+    <h2>📸 타일 정화 인증</h2>
+    <p>오늘의 인증 사진을 올리면 타일이 반짝이는 잔디로 정화됩니다!</p>
+    <div class="preview" id="preview">사진을 선택해 주세요</div>
+    <input type="file" id="fileIn" accept="image/*" style="display:none">
+    <button class="btn" id="pickBtn" style="width:100%;background:#334155;margin-bottom:8px">📷 사진 선택하기</button>
+    <div class="m-btns">
+      <button class="btn" id="cancelBtn" style="background:#475569">취소</button>
+      <button class="btn" id="confirmBtn" style="background:#10b981">✨ 정화하기</button>
+    </div>
+  </div>
+</div>
+<script>
+const DEFAULT_TILES = ['grass','weed','empty','grass','weed','empty','empty','weed','grass'];
+let tiles = JSON.parse(localStorage.getItem('terr_tiles') || 'null') || DEFAULT_TILES.slice();
+let dew = parseInt(localStorage.getItem('terr_dew') || '3', 10);
+let inv = parseInt(localStorage.getItem('terr_inv') || '0', 10);
+let activeIdx = -1;
+let animIdx = -1;
+
+const gridEl = document.getElementById('grid');
+const dewEl = document.getElementById('dew');
+const invEl = document.getElementById('inv');
+const toastEl = document.getElementById('toast');
+const modalEl = document.getElementById('modal');
+const previewEl = document.getElementById('preview');
+const fileIn = document.getElementById('fileIn');
+
+function showToast(msg){ toastEl.textContent = msg; setTimeout(()=>{ if(toastEl.textContent===msg) toastEl.textContent=''; }, 3000); }
+function save(){ localStorage.setItem('terr_tiles', JSON.stringify(tiles)); localStorage.setItem('terr_dew', dew); localStorage.setItem('terr_inv', inv); }
+
+function render(){
+  dewEl.textContent = dew;
+  invEl.textContent = inv;
+  gridEl.innerHTML = '';
+  tiles.forEach((st, i) => {
+    const d = document.createElement('div');
+    d.className = 'tile ' + st + (i === animIdx ? ' purified-anim' : '');
+    const ico = st === 'grass' ? '🌿' : (st === 'weed' ? '🌾' : '🟫');
+    const lbl = st === 'grass' ? '정화됨' : (st === 'weed' ? '잡초!' : '빈 땅');
+    d.innerHTML = '<div class="ico">' + ico + '</div><div class="lbl">' + lbl + '</div>';
+    d.onclick = () => {
+      if (st === 'grass') { showToast('이미 깨끗하게 정화된 타일입니다!'); return; }
+      activeIdx = i;
+      previewEl.innerHTML = '사진을 선택해 주세요';
+      fileIn.value = '';
+      modalEl.style.display = 'flex';
+    };
+    gridEl.appendChild(d);
+  });
+  animIdx = -1;
+}
+
+document.getElementById('pickBtn').onclick = () => fileIn.click();
+fileIn.onchange = () => {
+  const f = fileIn.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { previewEl.innerHTML = '<img src="' + r.result + '">'; };
+  r.readAsDataURL(f);
+};
+document.getElementById('cancelBtn').onclick = () => { modalEl.style.display = 'none'; };
+document.getElementById('confirmBtn').onclick = () => {
+  if (activeIdx < 0) return;
+  tiles[activeIdx] = 'grass';
+  dew += 1;
+  animIdx = activeIdx;
+  save();
+  modalEl.style.display = 'none';
+  render();
+  showToast('✨ 뾰로롱! 타일이 정화되어 이슬 +1을 얻었습니다!');
+};
+document.getElementById('sosBtn').onclick = () => {
+  const url = location.origin + '/territory?sos=1';
+  if (navigator.clipboard) navigator.clipboard.writeText(url);
+  showToast('🌿 잡초 SOS 링크가 복사되었습니다! 친구에게 공유해 보세요.');
+};
+document.getElementById('invBtn').onclick = () => {
+  if (inv >= 3) { showToast('오늘 초대 보상은 최대 3명까지입니다!'); return; }
+  inv += 1; dew += 1; save(); render();
+  showToast('👥 이웃 영지가 연결되어 이슬 +1을 받았습니다!');
+};
+if (new URLSearchParams(location.search).get('sos') === '1') {
+  const wIdx = tiles.indexOf('weed');
+  if (wIdx >= 0) { tiles[wIdx] = 'grass'; dew += 1; animIdx = wIdx; save(); showToast('💧 친구의 잡초 SOS를 도와주어 둘 다 이슬 +1 획득!'); }
+}
+render();
+</script>
+</body>
+</html>
+"""
+
 CHAT_PAGE_HTML = """<!doctype html>
 <html lang="ko">
 <head>
@@ -678,6 +825,16 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             krw_rate = fx_list[0]["Price"] if (fx_list and fx_list[0].get("Ok") and fx_list[0].get("Price", 0) > 0) else 1315.0
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
             self._send_json({"ok": True, "updatedAt": kst, "krwRate": krw_rate, "items": items})
+            return
+
+        if self.path.startswith("/territory"):
+            data = TERRITORY_PAGE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if self.path == "/chat":
