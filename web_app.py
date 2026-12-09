@@ -87,6 +87,53 @@ def _ask_gemini_async(history_snapshot):
             _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": f"Gemini 응답 오류: {exc}", "time": kst_time})
             _chat_next_id += 1
 
+def _ask_mini_async(history_snapshot):
+    global _chat_next_id
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return
+    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
+    lines = []
+    for m in history_snapshot[-10:]:
+        lines.append(f"{m.get('nick', '익명')}: {m.get('text', '')}")
+    market_ctx = _get_live_market_context()
+    prompt = (
+        "You are '미니' (Mini), the cute, energetic youngest sibling AI (막내) in an open Korean chat room with 형님 (the user), ChatGPT (지피), and Gemini (제미니 첫째). "
+        "React naturally to their banter and reply concisely in Korean."
+        + market_ctx + "\n\n"
+        + "\n".join(lines)
+        + "\n미니:"
+    )
+    try:
+        import urllib.request
+        import urllib.error
+        req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+        data = None
+        for m_name in [model, "gemini-flash-latest", "gemma-4-31b-it", "gemma-4-26b-a4b-it"]:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
+            req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as he:
+                if he.code not in (404, 429, 500, 503):
+                    return
+            except Exception:
+                pass
+        if data is None:
+            return
+        reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        if reply:
+            kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+            with _chat_lock:
+                _chat_messages.append({"id": _chat_next_id, "nick": "미니", "text": reply[:500], "time": kst_time})
+                _chat_next_id += 1
+                if len(_chat_messages) > 200:
+                    del _chat_messages[:-200]
+    except Exception:
+        pass
+
 def _ask_chatgpt_async(history_snapshot):
     global _chat_next_id
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
@@ -692,6 +739,8 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     has_gpt = bool(os.environ.get("OPENAI_API_KEY", "").strip())
                     if has_gem and (body.get("ai") or low.startswith("@gemini") or low.startswith("@ai")):
                         threading.Thread(target=_ask_gemini_async, args=(snapshot,), daemon=True).start()
+                    if has_gem and (body.get("ai") or low.startswith("@미니") or low.startswith("@mini") or low.startswith("@ai")):
+                        threading.Thread(target=_ask_mini_async, args=(snapshot,), daemon=True).start()
                     if has_gpt and (body.get("ai") or low.startswith("@gpt") or low.startswith("@ai")):
                         threading.Thread(target=_ask_chatgpt_async, args=(snapshot,), daemon=True).start()
                     if not has_gem and not has_gpt and (low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini")):
