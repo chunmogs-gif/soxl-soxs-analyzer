@@ -20,6 +20,42 @@ _chat_lock = threading.Lock()
 _chat_messages = []
 _chat_next_id = 1
 
+def _ask_chatgpt_async(history_snapshot):
+    global _chat_next_id
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return
+    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+    msgs = [{"role": "system", "content": "You are ChatGPT, a friendly and helpful participant in an open Korean chat room. Reply concisely in Korean."}]
+    for m in history_snapshot[-10:]:
+        role = "assistant" if m.get("nick") == "ChatGPT" else "user"
+        content = m.get("text", "") if role == "assistant" else f"{m.get('nick', '익명')}: {m.get('text', '')}"
+        msgs.append({"role": role, "content": content})
+    try:
+        import urllib.request
+        req_body = json.dumps({"model": model, "messages": msgs, "max_tokens": 500}).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.openai.com/v1/chat/completions",
+            data=req_body,
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        reply = data["choices"][0]["message"]["content"].strip()
+        if reply:
+            kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+            with _chat_lock:
+                _chat_messages.append({"id": _chat_next_id, "nick": "ChatGPT", "text": reply[:500], "time": kst_time})
+                _chat_next_id += 1
+                if len(_chat_messages) > 200:
+                    del _chat_messages[:-200]
+    except Exception as exc:
+        kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+        with _chat_lock:
+            _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": f"ChatGPT 응답 오류: {exc}", "time": kst_time})
+            _chat_next_id += 1
+
 CHAT_PAGE_HTML = """<!doctype html>
 <html lang="ko">
 <head>
@@ -52,6 +88,9 @@ CHAT_PAGE_HTML = """<!doctype html>
 <header>
   <h1>💬 오픈 채팅방</h1>
   <div class="nick-box">
+    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:#38bdf8;font-weight:600;">
+      <input type="checkbox" id="aiToggle" checked style="width:auto;cursor:pointer;"> 🤖 ChatGPT
+    </label>
     <span>닉네임:</span>
     <input id="nick" maxlength="20" placeholder="닉네임">
   </div>
@@ -63,6 +102,7 @@ CHAT_PAGE_HTML = """<!doctype html>
 </form>
 <script>
 const nickEl = document.getElementById('nick');
+const aiToggle = document.getElementById('aiToggle');
 const msgsEl = document.getElementById('messages');
 const formEl = document.getElementById('chatForm');
 const inputEl = document.getElementById('msgInput');
@@ -121,7 +161,7 @@ formEl.addEventListener('submit', async (e) => {
     const r = await fetch('/api/chat', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({nick, text})
+      body: JSON.stringify({nick, text, ai: aiToggle.checked})
     });
     const d = await r.json();
     if (d.ok && d.message) appendMessages([d.message]);
@@ -577,6 +617,14 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     _chat_messages.append(msg)
                     if len(_chat_messages) > 200:
                         del _chat_messages[:-200]
+                    snapshot = list(_chat_messages)
+                if body.get("ai") or text.lower().startswith("@gpt") or text.lower().startswith("@ai"):
+                    if os.environ.get("OPENAI_API_KEY", "").strip():
+                        threading.Thread(target=_ask_chatgpt_async, args=(snapshot,), daemon=True).start()
+                    elif text.lower().startswith("@gpt") or text.lower().startswith("@ai"):
+                        with _chat_lock:
+                            _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": "Render 환경변수에 OPENAI_API_KEY를 등록하면 ChatGPT가 응답합니다.", "time": kst_time})
+                            _chat_next_id += 1
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
