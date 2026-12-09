@@ -16,6 +16,127 @@ _refresh_lock = threading.Lock()
 _is_refreshing = False
 _last_error = ""
 
+_chat_lock = threading.Lock()
+_chat_messages = []
+_chat_next_id = 1
+
+CHAT_PAGE_HTML = """<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>💬 오픈 채팅방</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;height:100dvh;display:flex;flex-direction:column}
+  header{background:#1e293b;border-bottom:1px solid #334155;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  header h1{font-size:17px;font-weight:700;color:#fff}
+  .nick-box{display:flex;align-items:center;gap:6px;font-size:13px;color:#94a3b8}
+  .nick-box input{background:#0f172a;border:1px solid #475569;color:#fff;border-radius:8px;padding:5px 10px;width:120px;font-size:13px;outline:none}
+  .nick-box input:focus{border-color:#38bdf8}
+  #messages{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:82%;padding:9px 13px;border-radius:14px;background:#1e293b;border:1px solid #334155;align-self:flex-start;word-break:break-word;line-height:1.45;font-size:14.5px}
+  .msg.mine{background:#1d4ed8;border-color:#2563eb;align-self:flex-end;color:#fff}
+  .msg-meta{font-size:11.5px;color:#94a3b8;margin-bottom:3px;display:flex;gap:8px;align-items:center}
+  .msg.mine .msg-meta{color:#bfdbfe;justify-content:flex-end}
+  .empty{text-align:center;color:#64748b;margin-top:40px;font-size:14px}
+  form{background:#1e293b;border-top:1px solid #334155;padding:10px 12px;display:flex;gap:8px}
+  form input{flex:1;background:#0f172a;border:1px solid #475569;color:#fff;border-radius:10px;padding:10px 14px;font-size:15px;outline:none}
+  form input:focus{border-color:#38bdf8}
+  form button{background:#0284c7;color:#fff;border:none;border-radius:10px;padding:0 18px;font-size:14.5px;font-weight:700;cursor:pointer}
+  form button:hover{background:#0369a1}
+  form button:disabled{opacity:0.5;cursor:not-allowed}
+</style>
+</head>
+<body>
+<header>
+  <h1>💬 오픈 채팅방</h1>
+  <div class="nick-box">
+    <span>닉네임:</span>
+    <input id="nick" maxlength="20" placeholder="닉네임">
+  </div>
+</header>
+<div id="messages"><div class="empty">대화를 시작해 보세요!</div></div>
+<form id="chatForm">
+  <input id="msgInput" maxlength="500" placeholder="메시지를 입력하세요..." autocomplete="off">
+  <button type="submit" id="sendBtn">전송</button>
+</form>
+<script>
+const nickEl = document.getElementById('nick');
+const msgsEl = document.getElementById('messages');
+const formEl = document.getElementById('chatForm');
+const inputEl = document.getElementById('msgInput');
+const sendBtn = document.getElementById('sendBtn');
+
+let savedNick = localStorage.getItem('open_chat_nick');
+if (!savedNick) {
+  savedNick = '손님' + Math.floor(100 + Math.random() * 900);
+  localStorage.setItem('open_chat_nick', savedNick);
+}
+nickEl.value = savedNick;
+nickEl.addEventListener('change', () => {
+  const v = nickEl.value.trim() || '익명';
+  nickEl.value = v;
+  localStorage.setItem('open_chat_nick', v);
+});
+
+let lastId = 0;
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function appendMessages(list) {
+  if (!list || !list.length) return;
+  const empty = msgsEl.querySelector('.empty');
+  if (empty) empty.remove();
+  const nearBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
+  const myNick = nickEl.value.trim();
+  for (const m of list) {
+    if (m.id <= lastId) continue;
+    lastId = m.id;
+    const div = document.createElement('div');
+    div.className = 'msg' + (m.nick === myNick ? ' mine' : '');
+    div.innerHTML = '<div class="msg-meta"><strong>' + esc(m.nick) + '</strong><span>' + esc(m.time) + '</span></div><div>' + esc(m.text) + '</div>';
+    msgsEl.appendChild(div);
+  }
+  if (nearBottom) msgsEl.scrollTop = msgsEl.scrollHeight;
+}
+
+async function poll() {
+  try {
+    const r = await fetch('/api/chat?since=' + lastId);
+    const d = await r.json();
+    if (d.ok) appendMessages(d.messages);
+  } catch (e) {}
+}
+
+formEl.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = inputEl.value.trim();
+  const nick = nickEl.value.trim() || '익명';
+  if (!text) return;
+  inputEl.value = '';
+  sendBtn.disabled = true;
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({nick, text})
+    });
+    const d = await r.json();
+    if (d.ok && d.message) appendMessages([d.message]);
+  } catch (e) {}
+  sendBtn.disabled = false;
+  inputEl.focus();
+});
+
+poll();
+setInterval(poll, 1500);
+</script>
+</body>
+</html>
+"""
+
 INJECTED_TOOLBAR = """
 <div id="live-web-bar" style="max-width:1100px;margin:0 auto 14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px 14px;font-family:sans-serif;">
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -355,6 +476,28 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             self._send_json({"ok": True, "updatedAt": kst, "krwRate": krw_rate, "items": items})
             return
 
+        if self.path == "/chat":
+            data = CHAT_PAGE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if self.path.startswith("/api/chat"):
+            import urllib.parse
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                since = int((qs.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            with _chat_lock:
+                msgs = [m for m in _chat_messages if m["id"] > since]
+            self._send_json({"ok": True, "messages": msgs})
+            return
+
         if self.path == "/portfolio":
             data = PORTFOLIO_PAGE_HTML.encode("utf-8")
             self.send_response(200)
@@ -416,7 +559,29 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        global _is_refreshing, _last_error
+        global _is_refreshing, _last_error, _chat_next_id
+        if self.path == "/api/chat":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(min(length, 8192)).decode("utf-8")
+                body = json.loads(raw)
+                nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
+                text = str(body.get("text", "")).strip()[:500]
+                if not text:
+                    self._send_json({"ok": False, "error": "empty"}, status=400)
+                    return
+                kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+                with _chat_lock:
+                    msg = {"id": _chat_next_id, "nick": nick, "text": text, "time": kst_time}
+                    _chat_next_id += 1
+                    _chat_messages.append(msg)
+                    if len(_chat_messages) > 200:
+                        del _chat_messages[:-200]
+                self._send_json({"ok": True, "message": msg})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
         if self.path != "/api/refresh":
             self.send_response(404)
             self.end_headers()
