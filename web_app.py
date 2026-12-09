@@ -237,6 +237,17 @@ function removeStock(sym){
   saveList(loadList().filter(x => x.sym !== sym));
   refreshAll();
 }
+function adjQty(sym, delta){
+  var list = loadList().map(x => {
+    if(x.sym === sym){
+      var nq = Math.max(0, (x.qty || 0) + delta);
+      return {sym:x.sym, buy:x.buy, qty:nq};
+    }
+    return x;
+  });
+  saveList(list);
+  refreshAll();
+}
 async function refreshAll(){
   var list = loadList();
   var body = document.getElementById('pBody');
@@ -262,7 +273,7 @@ async function refreshAll(){
       var curKrw = cur > 0 ? Math.round(cur * fx).toLocaleString() + '원' : '';
       var pnlKrw = (!isWatch && cur > 0) ? (pnl >= 0 ? '+' : '') + Math.round(pnl * fx).toLocaleString() + '원' : '';
       var buyTxt = isWatch ? '<span style="color:#fbbf24;font-size:11.5px">관심종목</span>' : '$'+item.buy.toFixed(2);
-      var qtyTxt = isWatch ? '-' : item.qty;
+      var qtyTxt = isWatch ? '-' : `<button onclick="adjQty('${item.sym}',-1)" style="cursor:pointer;background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;margin-right:4px">-</button>${item.qty}<button onclick="adjQty('${item.sym}',1)" style="cursor:pointer;background:#334155;color:#fff;border:0;border-radius:4px;padding:2px 6px;margin-left:4px">+</button>`;
       var pnlTxt = isWatch ? '-' : (cur>0 ? (pnl>=0?'+':'')+'$'+pnl.toFixed(2)+'<br><span style="font-size:11px">'+pnlKrw+'</span>' : '-');
       var pctTxt = isWatch ? '-' : (cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-');
       var dayDiff = (q.Ok && q.PrevClose > 0) ? (cur - q.PrevClose) : 0;
