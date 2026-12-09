@@ -37,11 +37,24 @@ def _ask_gemini_async(history_snapshot):
     )
     try:
         import urllib.request
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        import urllib.error
         req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
-        req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        data = None
+        last_err = None
+        for m_name in [model, "gemini-2.0-flash", "gemini-1.5-flash"]:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
+            req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as he:
+                err_body = he.read().decode("utf-8", errors="replace")
+                last_err = f"HTTP {he.code} ({m_name}): {err_body[:150]}"
+                if he.code != 404:
+                    raise Exception(last_err)
+        if data is None:
+            raise Exception(last_err or "Unknown Gemini error")
         reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
         if reply:
             kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
