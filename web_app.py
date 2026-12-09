@@ -57,7 +57,7 @@ def _ask_gemini_async(history_snapshot):
         req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
         data = None
         last_err = None
-        for m_name in [model, "gemini-flash-latest", "gemini-pro-latest"]:
+        for m_name in [model, "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-pro-latest"]:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
             req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
             try:
@@ -67,8 +67,10 @@ def _ask_gemini_async(history_snapshot):
             except urllib.error.HTTPError as he:
                 err_body = he.read().decode("utf-8", errors="replace")
                 last_err = f"HTTP {he.code} ({m_name}): {err_body[:150]}"
-                if he.code != 404:
+                if he.code not in (404, 429, 500, 503):
                     raise Exception(last_err)
+            except Exception as e_inner:
+                last_err = f"{m_name}: {e_inner}"
         if data is None:
             raise Exception(last_err or "Unknown Gemini error")
         reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
