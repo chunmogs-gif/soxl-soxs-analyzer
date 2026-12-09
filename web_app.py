@@ -248,6 +248,19 @@ function adjQty(sym, delta){
   saveList(list);
   refreshAll();
 }
+function editStock(sym){
+  var list = loadList();
+  var cur = list.find(x => x.sym === sym);
+  if(!cur) return;
+  var newBuy = prompt(sym + ' 평균 구매가($)를 입력하세요 (관심종목은 0):', cur.buy || 0);
+  if(newBuy === null) return;
+  var newQty = prompt(sym + ' 수량을 입력하세요 (관심종목은 0):', cur.qty || 0);
+  if(newQty === null) return;
+  var b = Math.max(0, parseFloat(newBuy) || 0);
+  var q = Math.max(0, parseFloat(newQty) || 0);
+  saveList(list.map(x => x.sym === sym ? {sym:sym, buy:b, qty:q} : x));
+  refreshAll();
+}
 async function refreshAll(){
   var list = loadList();
   var body = document.getElementById('pBody');
@@ -278,7 +291,7 @@ async function refreshAll(){
       var pctTxt = isWatch ? '-' : (cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-');
       var dayDiff = (q.Ok && q.PrevClose > 0) ? (cur - q.PrevClose) : 0;
       var rangeTxt = (q.Ok && q.DayLow > 0) ? `<span style="color:${dCls};font-weight:700">${dayDiff>=0?'+':''}$${dayDiff.toFixed(2)} (${q.ChangePct>=0?'+':''}${q.ChangePct.toFixed(2)}%)</span><br><span style="font-size:11px;color:#94a3b8">$${q.DayLow.toFixed(2)}~$${q.DayHigh.toFixed(2)}</span>` : '-';
-      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a><br><span style="font-size:11px;color:#94a3b8">${q.Name || ''}</span></td><td style="text-align:right">${buyTxt}</td><td style="text-align:right">${qtyTxt}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right">${rangeTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pnlTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pctTxt}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
+      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a><br><span style="font-size:11px;color:#94a3b8">${q.Name || ''}</span></td><td style="text-align:right">${buyTxt}</td><td style="text-align:right">${qtyTxt}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right">${rangeTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pnlTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pctTxt}</td><td style="white-space:nowrap"><button onclick="editStock('${item.sym}')" style="cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:6px;padding:4px 8px;font-size:12px;margin-right:4px">수정</button><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
     }).join('');
     var totPnl = totVal - totCost;
     var totPct = totCost > 0 ? (totPnl / totCost) * 100 : 0;
