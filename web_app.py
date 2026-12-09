@@ -205,8 +205,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
   <div id="pSummary" style="margin-top:12px;font-size:14px;color:#cbd5e1"></div>
 </div>
 <div class="card" style="overflow-x:auto">
-  <table><thead><tr><th>티커</th><th style="text-align:right">구매가</th><th style="text-align:right">수량</th><th style="text-align:right">실시간 현재가</th><th style="text-align:right">전일대비</th><th style="text-align:right">평가손익</th><th style="text-align:right">수익률</th><th>관리</th></tr></thead>
-  <tbody id="pBody"><tr><td colspan="8" style="color:#94a3b8">종목을 추가해 주세요.</td></tr></tbody></table>
+  <table><thead><tr><th>티커</th><th style="text-align:right">구매가</th><th style="text-align:right">수량</th><th style="text-align:right">실시간 현재가</th><th style="text-align:right">전일대비</th><th style="text-align:right">오늘 등락폭</th><th style="text-align:right">평가손익</th><th style="text-align:right">수익률</th><th>관리</th></tr></thead>
+  <tbody id="pBody"><tr><td colspan="9" style="color:#94a3b8">종목을 추가해 주세요.</td></tr></tbody></table>
 </div>
 </div>
 <script>
@@ -265,7 +265,8 @@ async function refreshAll(){
       var qtyTxt = isWatch ? '-' : item.qty;
       var pnlTxt = isWatch ? '-' : (cur>0 ? (pnl>=0?'+':'')+'$'+pnl.toFixed(2)+'<br><span style="font-size:11px">'+pnlKrw+'</span>' : '-');
       var pctTxt = isWatch ? '-' : (cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-');
-      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a><br><span style="font-size:11px;color:#94a3b8">${q.Name || ''}</span></td><td style="text-align:right">${buyTxt}</td><td style="text-align:right">${qtyTxt}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pnlTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pctTxt}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
+      var rangeTxt = (q.Ok && q.DayLow > 0) ? `$${q.DayLow.toFixed(2)}~$${q.DayHigh.toFixed(2)}<br><span style="font-size:11px;color:#94a3b8">(폭 ${q.DayRangePct.toFixed(1)}%)</span>` : '-';
+      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a><br><span style="font-size:11px;color:#94a3b8">${q.Name || ''}</span></td><td style="text-align:right">${buyTxt}</td><td style="text-align:right">${qtyTxt}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right">${rangeTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pnlTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pctTxt}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
     }).join('');
     var totPnl = totVal - totCost;
     var totPct = totCost > 0 ? (totPnl / totCost) * 100 : 0;

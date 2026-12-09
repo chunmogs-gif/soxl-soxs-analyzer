@@ -435,11 +435,17 @@ def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
                 prev_bar_c = c_val
             latest_p = bars[-1]["Price"] if bars else float(meta.get("regularMarketPrice") or 0.0)
             chg_pct = ((latest_p - prev) / prev * 100.0) if prev > 0 else 0.0
+            day_low = min(b["Price"] for b in bars) if bars else latest_p
+            day_high = max(b["Price"] for b in bars) if bars else latest_p
+            day_range_pct = (((day_high - day_low) / day_low) * 100.0) if day_low > 0 else 0.0
             item.update({
                 "Name": get_korean_stock_name(sym, meta.get("shortName") or meta.get("longName") or sym),
                 "Price": round(latest_p, 2),
                 "PrevClose": round(prev, 2),
                 "ChangePct": round(chg_pct, 2),
+                "DayLow": round(day_low, 2),
+                "DayHigh": round(day_high, 2),
+                "DayRangePct": round(day_range_pct, 2),
                 "Bars": list(reversed(bars)),
                 "Ok": True,
             })
