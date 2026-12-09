@@ -57,7 +57,7 @@ def _ask_gemini_async(history_snapshot):
         req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
         data = None
         last_err = None
-        for m_name in [model, "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-pro-latest"]:
+        for m_name in [model, "gemini-flash-latest", "gemma-4-31b-it", "gemma-4-26b-a4b-it", "gemini-pro-latest"]:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
             req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
             try:
