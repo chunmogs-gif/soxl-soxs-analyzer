@@ -265,7 +265,8 @@ async function refreshAll(){
       var qtyTxt = isWatch ? '-' : item.qty;
       var pnlTxt = isWatch ? '-' : (cur>0 ? (pnl>=0?'+':'')+'$'+pnl.toFixed(2)+'<br><span style="font-size:11px">'+pnlKrw+'</span>' : '-');
       var pctTxt = isWatch ? '-' : (cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-');
-      var rangeTxt = (q.Ok && q.DayLow > 0) ? `$${q.DayLow.toFixed(2)}~$${q.DayHigh.toFixed(2)}<br><span style="font-size:11px;color:#94a3b8">(폭 ${q.DayRangePct.toFixed(1)}%)</span>` : '-';
+      var dayDiff = (q.Ok && q.PrevClose > 0) ? (cur - q.PrevClose) : 0;
+      var rangeTxt = (q.Ok && q.DayLow > 0) ? `<span style="color:${dCls};font-weight:700">${dayDiff>=0?'+':''}$${dayDiff.toFixed(2)} (${q.ChangePct>=0?'+':''}${q.ChangePct.toFixed(2)}%)</span><br><span style="font-size:11px;color:#94a3b8">$${q.DayLow.toFixed(2)}~$${q.DayHigh.toFixed(2)}</span>` : '-';
       return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a><br><span style="font-size:11px;color:#94a3b8">${q.Name || ''}</span></td><td style="text-align:right">${buyTxt}</td><td style="text-align:right">${qtyTxt}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right">${rangeTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pnlTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pctTxt}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
     }).join('');
     var totPnl = totVal - totCost;
