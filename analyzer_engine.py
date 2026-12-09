@@ -413,16 +413,25 @@ def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
             q = (res.get("indicators", {}).get("quote") or [{}])[0]
             closes = q.get("close") or []
             vols = q.get("volume") or []
-            prev = float(meta.get("chartPreviousClose") or meta.get("regularMarketPrice") or 0.0)
+            et_tz = datetime.timezone(datetime.timedelta(hours=-5))
+            now_et = datetime.datetime.now(et_tz)
+            # US trading day starts at 04:00 ET (pre-market)
+            active_et_date = (now_et - datetime.timedelta(days=1)).strftime("%Y-%m-%d") if now_et.hour < 4 else now_et.strftime("%Y-%m-%d")
+            prev = float(meta.get("previousClose") or meta.get("regularMarketPreviousClose") or 0.0)
             bars = []
             prev_bar_c = None
+            prev_day_close = 0.0
             for i, ts in enumerate(ts_list):
                 c = closes[i] if i < len(closes) else None
                 if c is None:
                     continue
                 c_val = float(c)
                 v_val = int(vols[i]) if i < len(vols) and vols[i] is not None else 0
-                dt_kst = datetime.datetime.fromtimestamp(int(ts), tz=kst_tz).strftime("%m-%d %H:%M")
+                dt_utc = datetime.datetime.fromtimestamp(int(ts), tz=datetime.timezone.utc)
+                dt_kst = dt_utc.astimezone(kst_tz).strftime("%m-%d %H:%M")
+                dt_et_str = dt_utc.astimezone(et_tz).strftime("%Y-%m-%d")
+                if dt_et_str < active_et_date:
+                    prev_day_close = c_val
                 diff_p = (c_val - prev_bar_c) if prev_bar_c is not None else 0.0
                 diff_pct = ((diff_p / prev_bar_c) * 100.0) if (prev_bar_c and prev_bar_c > 0) else 0.0
                 bars.append({
@@ -433,6 +442,8 @@ def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
                     "Volume": v_val,
                 })
                 prev_bar_c = c_val
+            if prev <= 0:
+                prev = prev_day_close if prev_day_close > 0 else float(meta.get("chartPreviousClose") or meta.get("regularMarketPrice") or 0.0)
             latest_p = bars[-1]["Price"] if bars else float(meta.get("regularMarketPrice") or 0.0)
             chg_pct = ((latest_p - prev) / prev * 100.0) if prev > 0 else 0.0
             day_low = min(b["Price"] for b in bars) if bars else latest_p
