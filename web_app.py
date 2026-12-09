@@ -20,6 +20,20 @@ _chat_lock = threading.Lock()
 _chat_messages = []
 _chat_next_id = 1
 
+def _get_live_market_context():
+    try:
+        import analyzer_engine
+        items = analyzer_engine.fetch_5m_watch(["SOXL", "SOXS"])
+        parts = []
+        for it in items:
+            if it.get("Ok"):
+                parts.append(f"{it['Symbol']}: ${it['Price']:.2f} ({it.get('ChangePct', 0):+.2f}%)")
+        if parts:
+            return " [실시간 시세: " + ", ".join(parts) + "]"
+    except Exception:
+        pass
+    return ""
+
 def _ask_gemini_async(history_snapshot):
     global _chat_next_id
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -29,9 +43,11 @@ def _ask_gemini_async(history_snapshot):
     lines = []
     for m in history_snapshot[-10:]:
         lines.append(f"{m.get('nick', '익명')}: {m.get('text', '')}")
+    market_ctx = _get_live_market_context()
     prompt = (
         "You are Gemini, a friendly and helpful participant in an open Korean chat room. "
-        "If ChatGPT or other users said something, you can naturally react to them. Reply concisely in Korean.\n\n"
+        "If ChatGPT or other users said something, you can naturally react to them. Reply concisely in Korean."
+        + market_ctx + "\n\n"
         + "\n".join(lines)
         + "\nGemini:"
     )
@@ -75,7 +91,8 @@ def _ask_chatgpt_async(history_snapshot):
     if not api_key:
         return
     model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
-    msgs = [{"role": "system", "content": "You are ChatGPT, a friendly and helpful participant in an open Korean chat room. Reply concisely in Korean."}]
+    market_ctx = _get_live_market_context()
+    msgs = [{"role": "system", "content": "You are ChatGPT, a friendly and helpful participant in an open Korean chat room. Reply concisely in Korean." + market_ctx}]
     for m in history_snapshot[-10:]:
         role = "assistant" if m.get("nick") == "ChatGPT" else "user"
         content = m.get("text", "") if role == "assistant" else f"{m.get('nick', '익명')}: {m.get('text', '')}"
