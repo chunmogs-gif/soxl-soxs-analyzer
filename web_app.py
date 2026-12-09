@@ -39,7 +39,7 @@ def _ask_gemini_async(history_snapshot):
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         return
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
     lines = []
     for m in history_snapshot[-10:]:
         lines.append(f"{m.get('nick', '익명')}: {m.get('text', '')}")
@@ -57,7 +57,7 @@ def _ask_gemini_async(history_snapshot):
         req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
         data = None
         last_err = None
-        for m_name in [model, "gemini-2.0-flash", "gemini-1.5-flash"]:
+        for m_name in [model, "gemini-flash-latest", "gemini-pro-latest"]:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
             req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
             try:
