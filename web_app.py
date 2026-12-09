@@ -22,6 +22,7 @@ INJECTED_TOOLBAR = """
     <a href="/" style="text-decoration:none;background:#334155;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">📊 SOXL vs SOXS</a>
     <a href="/surge" style="text-decoration:none;background:#0f766e;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">🚀 급등유망주</a>
     <a href="/watch" style="text-decoration:none;background:#b45309;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">⏱️ CMCSA·MOD·XTND 5분봉</a>
+    <a href="/portfolio" style="text-decoration:none;background:#6d28d9;color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;">💼 내 종목 관리</a>
   </div>
   <div style="display:flex;gap:8px;align-items:center;">
     <button id="btn-live-refresh" onclick="triggerLiveRefresh()" style="cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:700;">🔄 지금 실시간 다시 분석</button>
@@ -173,6 +174,99 @@ setInterval(function(){ if(document.getElementById('wAuto').checked) loadWatch()
 </script></body></html>"""
 
 
+PORTFOLIO_PAGE_HTML = """<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>💼 내 종목 실시간 관리</title>
+<style>
+body{margin:0;padding:18px;background:#0f172a;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif}
+.wrap{max-width:1050px;margin:0 auto}.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px;margin-bottom:14px}
+.form-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input{background:#0f172a;color:#f1f5f9;border:1px solid #334155;border-radius:8px;padding:8px 10px;font-size:13.5px}
+.btn{cursor:pointer;background:#0284c7;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700}
+.btn-del{cursor:pointer;background:#991b1b;color:#fff;border:0;border-radius:6px;padding:4px 8px;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid #334155;text-align:left}th{color:#94a3b8}
+</style></head><body><div class="wrap">
+<div class="top">
+  <div><h1 style="margin:0;font-size:20px">💼 내 종목 실시간 관리</h1><span id="pts" style="color:#94a3b8;font-size:12.5px">불러오는 중...</span></div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="pAuto" checked> 30초 자동갱신</label>
+    <button class="btn" onclick="refreshAll()">🔄 시세 새로고침</button>
+    <a href="/" style="color:#38bdf8;font-size:13px;text-decoration:none">← 메인</a>
+  </div>
+</div>
+<div class="card">
+  <div class="form-row">
+    <input id="inSym" placeholder="티커 (예: CMCSA, SOXL, NVDA)" style="width:190px;text-transform:uppercase">
+    <input id="inBuy" type="number" step="any" placeholder="구매가 ($)" style="width:130px">
+    <input id="inQty" type="number" step="any" placeholder="수량 (기본 1)" value="1" style="width:110px">
+    <button class="btn" style="background:#0f766e" onclick="addStock()">➕ 종목 추가</button>
+  </div>
+  <div id="pSummary" style="margin-top:12px;font-size:14px;color:#cbd5e1"></div>
+</div>
+<div class="card" style="overflow-x:auto">
+  <table><thead><tr><th>티커</th><th style="text-align:right">구매가</th><th style="text-align:right">수량</th><th style="text-align:right">실시간 현재가</th><th style="text-align:right">전일대비</th><th style="text-align:right">평가손익</th><th style="text-align:right">수익률</th><th>관리</th></tr></thead>
+  <tbody id="pBody"><tr><td colspan="8" style="color:#94a3b8">종목을 추가해 주세요.</td></tr></tbody></table>
+</div>
+</div>
+<script>
+var LS_KEY = 'my_stocks_v1';
+function loadList(){
+  try{ var raw = localStorage.getItem(LS_KEY); return raw ? JSON.parse(raw) : [{sym:'CMCSA',buy:25.16,qty:1}]; }
+  catch(e){ return [{sym:'CMCSA',buy:25.16,qty:1}]; }
+}
+function saveList(arr){ localStorage.setItem(LS_KEY, JSON.stringify(arr)); }
+function addStock(){
+  var sym = (document.getElementById('inSym').value || '').trim().toUpperCase();
+  var buy = parseFloat(document.getElementById('inBuy').value);
+  var qty = parseFloat(document.getElementById('inQty').value) || 1;
+  if(!sym || isNaN(buy) || buy <= 0){ alert('티커와 구매가를 정확히 입력해 주세요.'); return; }
+  var list = loadList().filter(x => x.sym !== sym);
+  list.push({sym:sym, buy:buy, qty:qty});
+  saveList(list);
+  document.getElementById('inSym').value = '';
+  document.getElementById('inBuy').value = '';
+  refreshAll();
+}
+function removeStock(sym){
+  saveList(loadList().filter(x => x.sym !== sym));
+  refreshAll();
+}
+async function refreshAll(){
+  var list = loadList();
+  var body = document.getElementById('pBody');
+  if(!list.length){ body.innerHTML = '<tr><td colspan="8" style="color:#94a3b8">종목을 추가해 주세요.</td></tr>'; document.getElementById('pSummary').innerHTML=''; return; }
+  document.getElementById('pts').textContent = '실시간 시세 조회 중...';
+  try{
+    var syms = list.map(x => encodeURIComponent(x.sym)).join(',');
+    var r = await fetch('/api/quote?symbols=' + syms);
+    var d = await r.json();
+    document.getElementById('pts').textContent = '업데이트: ' + d.updatedAt;
+    var map = {}; (d.items || []).forEach(it => { map[it.Symbol] = it; });
+    var totCost = 0, totVal = 0;
+    body.innerHTML = list.map(item => {
+      var q = map[item.sym] || {};
+      var cur = q.Ok ? q.Price : 0;
+      var pnl = cur > 0 ? (cur - item.buy) * item.qty : 0;
+      var pnlPct = (cur > 0 && item.buy > 0) ? ((cur - item.buy) / item.buy) * 100 : 0;
+      if(cur > 0){ totCost += item.buy * item.qty; totVal += cur * item.qty; }
+      var pCls = pnl >= 0 ? '#34d399' : '#fb7185';
+      var dCls = (q.ChangePct || 0) >= 0 ? '#34d399' : '#fb7185';
+      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a></td><td style="text-align:right">$${item.buy.toFixed(2)}</td><td style="text-align:right">${item.qty}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2) : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnl>=0?'+':'')+pnl.toFixed(2) : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-'}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
+    }).join('');
+    var totPnl = totVal - totCost;
+    var totPct = totCost > 0 ? (totPnl / totCost) * 100 : 0;
+    var tCls = totPnl >= 0 ? '#34d399' : '#fb7185';
+    document.getElementById('pSummary').innerHTML = `총 투자금: <strong>$${totCost.toFixed(2)}</strong> · 총 평가금: <strong>$${totVal.toFixed(2)}</strong> · 총 손익: <strong style="color:${tCls}">${totPnl>=0?'+':''}$${totPnl.toFixed(2)} (${totPct>=0?'+':''}${totPct.toFixed(2)}%)</strong>`;
+  }catch(e){
+    document.getElementById('pts').textContent = '조회 오류';
+  }
+}
+refreshAll();
+setInterval(function(){ if(document.getElementById('pAuto').checked) refreshAll(); }, 30000);
+</script></body></html>"""
+
+
 class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/status":
@@ -187,6 +281,27 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             squeeze = analyzer_engine.fetch_us_short_squeeze_candidates(limit=5)
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
             self._send_json({"ok": True, "updatedAt": kst, "pre": pre, "gainers": gainers, "explosive": explosive, "squeeze": squeeze})
+            return
+
+        if self.path.startswith("/api/quote"):
+            import analyzer_engine
+            import urllib.parse
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            raw_syms = (qs.get("symbols") or [""])[0]
+            syms = [s.strip().upper() for s in raw_syms.split(",") if s.strip()][:20]
+            items = analyzer_engine.fetch_5m_watch(syms) if syms else []
+            kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
+            self._send_json({"ok": True, "updatedAt": kst, "items": items})
+            return
+
+        if self.path == "/portfolio":
+            data = PORTFOLIO_PAGE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if self.path == "/api/watch":
