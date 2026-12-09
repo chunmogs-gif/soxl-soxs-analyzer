@@ -167,14 +167,42 @@ def fetch_us_quality_gainers(limit: int = 10) -> list[dict]:
     return out
 
 
+def _enrich_premarket_price(q: dict) -> dict:
+    """Fetch live 1d/5m includePrePost price so pre-market/after-hours moves are reflected."""
+    sym = q.get("symbol", "")
+    reg_p = float(q.get("regularMarketPrice") or 0.0)
+    prev_c = float(q.get("regularMarketPreviousClose") or reg_p)
+    live_p = reg_p
+    pre_chg = float(q.get("preMarketChangePercent") or 0.0)
+    try:
+        enc = urllib.parse.quote(sym, safe="")
+        d = fetch_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{enc}?range=1d&interval=5m&includePrePost=true", timeout=6)
+        res = d["chart"]["result"][0]
+        meta = res.get("meta", {})
+        prev_c = float(meta.get("chartPreviousClose") or prev_c or reg_p)
+        closes = ((res.get("indicators", {}).get("quote") or [{}])[0].get("close") or [])
+        for c in reversed(closes):
+            if c is not None:
+                live_p = float(c)
+                break
+        if reg_p > 0 and live_p != reg_p:
+            pre_chg = ((live_p - reg_p) / reg_p) * 100.0
+    except Exception:
+        pass
+    q["_live_price"] = live_p if live_p > 0 else reg_p
+    q["_live_chg"] = (((q["_live_price"] - prev_c) / prev_c) * 100.0) if prev_c > 0 else float(q.get("regularMarketChangePercent") or 0.0)
+    q["_pre_chg"] = pre_chg
+    return q
+
+
 def fetch_us_prebreakout_candidates(limit: int = 10) -> list[dict]:
-    """Find US stocks showing early breakout signs (volume buildup + moderate positive move, not yet overextended)."""
+    """Find US stocks showing early breakout signs (with live pre-market/extended-hours prices)."""
     urls = [
-        "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=most_actives&count=40",
-        "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=growth_technology_stocks&count=40",
+        "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=most_actives&count=30",
+        "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=growth_technology_stocks&count=30",
     ]
     seen = set()
-    candidates = []
+    raw_quotes = []
     for url in urls:
         try:
             data = fetch_json(url, timeout=10)
@@ -185,51 +213,60 @@ def fetch_us_prebreakout_candidates(limit: int = 10) -> list[dict]:
                     continue
                 seen.add(sym)
                 price = float(q.get("regularMarketPrice") or 0.0)
-                chg = float(q.get("regularMarketChangePercent") or 0.0)
                 mcap = float(q.get("marketCap") or 0.0)
-                vol = float(q.get("regularMarketVolume") or 0.0)
                 avg_vol = float(q.get("averageDailyVolume3Month") or 0.0)
-                if price < 5.0 or mcap < 300_000_000 or avg_vol < 300_000:
-                    continue
-                vol_ratio = vol / (avg_vol * get_us_session_elapsed_ratio())
-                # Early-breakout sweet spot: volume >= 1.3x and 2.0% <= chg <= 15.0%
-                if vol_ratio >= 1.3 and 2.0 <= chg <= 15.0:
-                    day_h = float(q.get("regularMarketDayHigh") or price)
-                    day_l = float(q.get("regularMarketDayLow") or price)
-                    wick_pos = ((price - day_l) / (day_h - day_l)) if day_h > day_l else 1.0
-                    if wick_pos < 0.65:
-                        continue
-                    high52 = float(q.get("fiftyTwoWeekHigh") or 0.0)
-                    ma50 = float(q.get("fiftyDayAverage") or 0.0)
-                    pre_chg = float(q.get("preMarketChangePercent") or 0.0)
-                    near52_bonus = 12.0 if (high52 > 0 and (price / high52) >= 0.90) else 0.0
-                    ma50_bonus = 8.0 if (ma50 > 0 and price > ma50) else 0.0
-                    pre_bonus = max(0.0, pre_chg * 3.0) if pre_chg >= 1.0 else 0.0
-                    midcap_bonus = 8.0 if (300_000_000 <= mcap <= 20_000_000_000) else 0.0
-                    score = round((vol_ratio * 20.0) + (chg * 4.0) + near52_bonus + ma50_bonus + pre_bonus + midcap_bonus, 1)
-                    day_range_pct = (((day_h - day_l) / price) * 100.0) if (day_h > day_l and price > 0) else 5.0
-                    v = max(3.5, min(15.0, day_range_pct)) / 100.0
-                    buy_low = round(price * (1.0 - 0.30 * v), 2)
-                    target_p = round(price * (1.0 + 1.80 * v), 2)
-                    target_pct = round(1.80 * v * 100.0, 1)
-                    stop_p = round(price * (1.0 - 0.75 * v), 2)
-                    candidates.append({
-                        "Symbol": sym,
-                        "Name": q.get("shortName") or q.get("longName") or sym,
-                        "Price": round(price, 2),
-                        "ChangePct": round(chg, 2),
-                        "VolRatio": round(vol_ratio, 2),
-                        "MarketCapB": round(mcap / 1e9, 2),
-                        "Score": score,
-                        "BuyLow": buy_low,
-                        "TargetPrice": target_p,
-                        "TargetPct": target_pct,
-                        "StopPrice": stop_p,
-                        "PreChg": round(pre_chg, 2),
-                        "AboveMa50": (ma50 > 0 and price > ma50),
-                    })
+                if price >= 5.0 and mcap >= 300_000_000 and avg_vol >= 300_000:
+                    raw_quotes.append(q)
         except Exception:
             continue
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        enriched = list(ex.map(_enrich_premarket_price, raw_quotes[:30]))
+
+    candidates = []
+    for q in enriched:
+        sym = q.get("symbol", "")
+        price = float(q["_live_price"])
+        chg = float(q["_live_chg"])
+        pre_chg = float(q["_pre_chg"])
+        mcap = float(q.get("marketCap") or 0.0)
+        vol = float(q.get("regularMarketVolume") or 0.0)
+        avg_vol = float(q.get("averageDailyVolume3Month") or 0.0)
+        vol_ratio = vol / (avg_vol * get_us_session_elapsed_ratio())
+        if vol_ratio >= 1.3 and 2.0 <= chg <= 15.0:
+            day_h = float(q.get("regularMarketDayHigh") or price)
+            day_l = float(q.get("regularMarketDayLow") or price)
+            wick_pos = ((price - day_l) / (day_h - day_l)) if day_h > day_l else 1.0
+            if wick_pos < 0.65:
+                continue
+            high52 = float(q.get("fiftyTwoWeekHigh") or 0.0)
+            ma50 = float(q.get("fiftyDayAverage") or 0.0)
+            near52_bonus = 12.0 if (high52 > 0 and (price / high52) >= 0.90) else 0.0
+            ma50_bonus = 8.0 if (ma50 > 0 and price > ma50) else 0.0
+            pre_bonus = max(0.0, pre_chg * 3.0) if pre_chg >= 1.0 else 0.0
+            midcap_bonus = 8.0 if (300_000_000 <= mcap <= 20_000_000_000) else 0.0
+            score = round((vol_ratio * 20.0) + (chg * 4.0) + near52_bonus + ma50_bonus + pre_bonus + midcap_bonus, 1)
+            day_range_pct = (((day_h - day_l) / price) * 100.0) if (day_h > day_l and price > 0) else 5.0
+            v = max(3.5, min(15.0, day_range_pct)) / 100.0
+            buy_low = round(price * (1.0 - 0.30 * v), 2)
+            target_p = round(price * (1.0 + 1.80 * v), 2)
+            target_pct = round(1.80 * v * 100.0, 1)
+            stop_p = round(price * (1.0 - 0.75 * v), 2)
+            candidates.append({
+                "Symbol": sym,
+                "Name": q.get("shortName") or q.get("longName") or sym,
+                "Price": round(price, 2),
+                "ChangePct": round(chg, 2),
+                "VolRatio": round(vol_ratio, 2),
+                "MarketCapB": round(mcap / 1e9, 2),
+                "Score": score,
+                "BuyLow": buy_low,
+                "TargetPrice": target_p,
+                "TargetPct": target_pct,
+                "StopPrice": stop_p,
+                "PreChg": round(pre_chg, 2),
+                "AboveMa50": (ma50 > 0 and price > ma50),
+            })
     candidates.sort(key=lambda x: x["Score"], reverse=True)
     return candidates[:limit]
 
