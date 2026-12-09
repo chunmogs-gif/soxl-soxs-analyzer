@@ -770,7 +770,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 raw = self.rfile.read(min(length, 2048)).decode("utf-8")
                 body = json.loads(raw)
                 pw = str(body.get("password", "")).strip()
-                expected = os.environ.get("CHAT_PASSWORD", "1234").strip() or "1234"
+                expected = os.environ.get("CHAT_PASSWORD", "3653a*!!").strip() or "3653a*!!"
                 self._send_json({"ok": pw == expected})
             except Exception:
                 self._send_json({"ok": False}, status=400)
