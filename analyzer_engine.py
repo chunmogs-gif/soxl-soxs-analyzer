@@ -367,6 +367,34 @@ def fetch_us_short_squeeze_candidates(limit: int = 5) -> list[dict]:
     return out[:limit]
 
 
+KR_STOCK_NAMES = {
+    "CMCSA": "컴캐스트", "MOD": "모딘 매뉴팩처링", "XTND": "익스텐드",
+    "AAPL": "애플", "MSFT": "마이크로소프트", "GOOGL": "알파벳(구글)", "GOOG": "알파벳(구글)",
+    "AMZN": "아마존", "META": "메타", "TSLA": "테슬라", "NFLX": "넷플릭스",
+    "PLTR": "팔란티어", "IONQ": "아이온큐", "RKLB": "로켓랩", "SOUN": "사운드하운드AI",
+    "SMCI": "슈퍼마이크로", "TQQQ": "나스닥 3배(TQQQ)", "SQQQ": "나스닥 3배인버스(SQQQ)",
+    "SPY": "S&P500 ETF", "QQQ": "나스닥100 ETF", "SOXL": "반도체 3배(SOXL)", "SOXS": "반도체 3배인버스(SOXS)",
+    "NVDA": "엔비디아", "AVGO": "브로드컴", "TSM": "TSMC", "AMD": "AMD", "MU": "마이크론",
+    "INTC": "인텔", "ARM": "ARM 홀딩스", "QCOM": "퀄컴", "ASML": "ASML", "AMAT": "어플라이드머티리얼즈",
+    "LRCX": "램리서치", "KLAC": "KLA", "TXN": "텍사스인스트루먼트", "ADI": "아날로그디바이시스",
+    "MRVL": "마벨테크놀로지", "NXPI": "NXP 반도체", "ON": "온세미컨덕터", "MCHP": "마이크로칩",
+}
+
+
+def get_korean_stock_name(sym: str, fallback: str) -> str:
+    if sym in KR_STOCK_NAMES:
+        return KR_STOCK_NAMES[sym]
+    try:
+        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        for grp in ("benchmarks", "leadingTickers", "sox30", "krSemis"):
+            for it in cfg.get(grp, []):
+                if it.get("symbol") == sym and it.get("name"):
+                    return it["name"]
+    except Exception:
+        pass
+    return fallback
+
+
 def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
     """Fetch 5-minute intraday/extended-hours price bars for watched tickers."""
     if not symbols:
@@ -408,7 +436,7 @@ def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
             latest_p = bars[-1]["Price"] if bars else float(meta.get("regularMarketPrice") or 0.0)
             chg_pct = ((latest_p - prev) / prev * 100.0) if prev > 0 else 0.0
             item.update({
-                "Name": meta.get("shortName") or meta.get("longName") or sym,
+                "Name": get_korean_stock_name(sym, meta.get("shortName") or meta.get("longName") or sym),
                 "Price": round(latest_p, 2),
                 "PrevClose": round(prev, 2),
                 "ChangePct": round(chg_pct, 2),
