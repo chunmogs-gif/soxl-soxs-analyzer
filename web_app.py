@@ -190,7 +190,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
 <div class="top">
   <div><h1 style="margin:0;font-size:20px">💼 내 종목 실시간 관리</h1><span id="pts" style="color:#94a3b8;font-size:12.5px">불러오는 중...</span></div>
   <div style="display:flex;gap:8px;align-items:center">
-    <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="pAuto" checked> 30초 자동갱신</label>
+    <label style="font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="pAuto" checked> 5초 실시간 자동갱신</label>
     <button class="btn" onclick="refreshAll()">🔄 시세 새로고침</button>
     <a href="/" style="color:#38bdf8;font-size:13px;text-decoration:none">← 메인</a>
   </div>
@@ -255,7 +255,7 @@ async function refreshAll(){
       var dCls = (q.ChangePct || 0) >= 0 ? '#34d399' : '#fb7185';
       var curKrw = cur > 0 ? Math.round(cur * fx).toLocaleString() + '원' : '';
       var pnlKrw = cur > 0 ? (pnl >= 0 ? '+' : '') + Math.round(pnl * fx).toLocaleString() + '원' : '';
-      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a></td><td style="text-align:right">$${item.buy.toFixed(2)}</td><td style="text-align:right">${item.qty}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnl>=0?'+':'')+'$'+pnl.toFixed(2)+'<br><span style="font-size:11px">'+pnlKrw+'</span>' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-'}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
+      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a><br><span style="font-size:11px;color:#94a3b8">${q.Name || ''}</span></td><td style="text-align:right">$${item.buy.toFixed(2)}</td><td style="text-align:right">${item.qty}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnl>=0?'+':'')+'$'+pnl.toFixed(2)+'<br><span style="font-size:11px">'+pnlKrw+'</span>' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-'}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
     }).join('');
     var totPnl = totVal - totCost;
     var totPct = totCost > 0 ? (totPnl / totCost) * 100 : 0;
@@ -266,7 +266,7 @@ async function refreshAll(){
   }
 }
 refreshAll();
-setInterval(function(){ if(document.getElementById('pAuto').checked) refreshAll(); }, 30000);
+setInterval(function(){ if(document.getElementById('pAuto').checked) refreshAll(); }, 5000);
 </script></body></html>"""
 
 

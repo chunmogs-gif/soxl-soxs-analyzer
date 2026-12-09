@@ -408,6 +408,7 @@ def fetch_5m_watch(symbols: list[str] | None = None) -> list[dict]:
             latest_p = bars[-1]["Price"] if bars else float(meta.get("regularMarketPrice") or 0.0)
             chg_pct = ((latest_p - prev) / prev * 100.0) if prev > 0 else 0.0
             item.update({
+                "Name": meta.get("shortName") or meta.get("longName") or sym,
                 "Price": round(latest_p, 2),
                 "PrevClose": round(prev, 2),
                 "ChangePct": round(chg_pct, 2),
