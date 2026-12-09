@@ -191,6 +191,13 @@ CHAT_PAGE_HTML = """<!doctype html>
   .msg-meta{font-size:11.5px;color:#94a3b8;margin-bottom:3px;display:flex;gap:8px;align-items:center}
   .msg.mine .msg-meta{color:#bfdbfe;justify-content:flex-end}
   .empty{text-align:center;color:#64748b;margin-top:40px;font-size:14px}
+  #pwOverlay{position:fixed;inset:0;background:rgba(15,23,42,0.96);display:none;align-items:center;justify-content:center;z-index:9999;padding:20px}
+  .pw-card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:24px;max-width:340px;width:100%;text-align:center}
+  .pw-card h2{font-size:18px;margin-bottom:8px;color:#fff}
+  .pw-card p{font-size:13px;color:#94a3b8;margin-bottom:16px}
+  .pw-card input{width:100%;background:#0f172a;border:1px solid #475569;color:#fff;border-radius:10px;padding:10px 12px;font-size:15px;margin-bottom:10px;outline:none;text-align:center}
+  .pw-card button{width:100%;background:#0284c7;color:#fff;border:none;border-radius:10px;padding:10px;font-size:15px;font-weight:700;cursor:pointer}
+  #pwErr{color:#f87171;font-size:12.5px;margin-top:8px;min-height:18px}
   form{background:#1e293b;border-top:1px solid #334155;padding:10px 12px;display:flex;gap:8px}
   form input{flex:1;background:#0f172a;border:1px solid #475569;color:#fff;border-radius:10px;padding:10px 14px;font-size:15px;outline:none}
   form input:focus{border-color:#38bdf8}
@@ -200,6 +207,15 @@ CHAT_PAGE_HTML = """<!doctype html>
 </style>
 </head>
 <body>
+<div id="pwOverlay">
+  <div class="pw-card">
+    <h2>🔒 비공개 채팅방</h2>
+    <p>입장 비밀번호를 입력하세요.</p>
+    <input id="pwInput" type="password" placeholder="비밀번호" autocomplete="off">
+    <button id="pwBtn" type="button">입장하기</button>
+    <div id="pwErr"></div>
+  </div>
+</div>
 <header>
   <h1>💬 오픈 채팅방</h1>
   <div class="nick-box">
@@ -222,8 +238,41 @@ const msgsEl = document.getElementById('messages');
 const formEl = document.getElementById('chatForm');
 const inputEl = document.getElementById('msgInput');
 const sendBtn = document.getElementById('sendBtn');
+const pwOverlay = document.getElementById('pwOverlay');
+const pwInput = document.getElementById('pwInput');
+const pwBtn = document.getElementById('pwBtn');
+const pwErr = document.getElementById('pwErr');
 
 let savedNick = localStorage.getItem('open_chat_nick');
+if (savedNick) {
+  localStorage.setItem('open_chat_auth', 'ok');
+}
+if (localStorage.getItem('open_chat_auth') !== 'ok') {
+  pwOverlay.style.display = 'flex';
+}
+async function tryUnlock() {
+  const pw = pwInput.value.trim();
+  if (!pw) return;
+  try {
+    const r = await fetch('/api/chat-auth', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({password: pw})
+    });
+    const d = await r.json();
+    if (d.ok) {
+      localStorage.setItem('open_chat_auth', 'ok');
+      pwOverlay.style.display = 'none';
+    } else {
+      pwErr.textContent = '비밀번호가 틀렸습니다.';
+    }
+  } catch (e) {
+    pwErr.textContent = '연결 오류가 발생했습니다.';
+  }
+}
+pwBtn.addEventListener('click', tryUnlock);
+pwInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlock(); });
+
 if (!savedNick) {
   savedNick = '손님' + Math.floor(100 + Math.random() * 900);
   localStorage.setItem('open_chat_nick', savedNick);
@@ -715,6 +764,18 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         global _is_refreshing, _last_error, _chat_next_id
+        if self.path == "/api/chat-auth":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(min(length, 2048)).decode("utf-8")
+                body = json.loads(raw)
+                pw = str(body.get("password", "")).strip()
+                expected = os.environ.get("CHAT_PASSWORD", "1234").strip() or "1234"
+                self._send_json({"ok": pw == expected})
+            except Exception:
+                self._send_json({"ok": False}, status=400)
+            return
+
         if self.path == "/api/chat":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
