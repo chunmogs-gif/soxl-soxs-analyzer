@@ -296,9 +296,10 @@ async function refreshAll(){
       var q = map[item.sym] || {};
       var cur = q.Ok ? q.Price : 0;
       var isWatch = !(item.buy > 0 && item.qty > 0);
-      var pnl = (!isWatch && cur > 0) ? (cur - item.buy) * item.qty : 0;
-      var pnlPct = (!isWatch && cur > 0) ? ((cur - item.buy) / item.buy) * 100 : 0;
-      if(!isWatch && cur > 0){ totCost += item.buy * item.qty; totVal += cur * item.qty; }
+      var netVal = (!isWatch && cur > 0) ? (cur * item.qty * 0.998) : 0;
+      var pnl = (!isWatch && cur > 0) ? (netVal - (item.buy * item.qty)) : 0;
+      var pnlPct = (!isWatch && cur > 0) ? (pnl / (item.buy * item.qty)) * 100 : 0;
+      if(!isWatch && cur > 0){ totCost += item.buy * item.qty; totVal += netVal; }
       var pCls = pnl >= 0 ? '#f87171' : '#60a5fa';
       var dCls = (q.ChangePct || 0) >= 0 ? '#f87171' : '#60a5fa';
       var curKrw = cur > 0 ? Math.round(cur * fx).toLocaleString() + '원' : '';
@@ -314,7 +315,7 @@ async function refreshAll(){
     var totPnl = totVal - totCost;
     var totPct = totCost > 0 ? (totPnl / totCost) * 100 : 0;
     var tCls = totPnl >= 0 ? '#f87171' : '#60a5fa';
-    document.getElementById('pSummary').innerHTML = `환율: <strong>${fx.toFixed(2)}원/$</strong> · 총 투자금: <strong>$${totCost.toFixed(2)} (₩${Math.round(totCost*fx).toLocaleString()})</strong> · 총 평가금: <strong>$${totVal.toFixed(2)} (₩${Math.round(totVal*fx).toLocaleString()})</strong> · 총 손익: <strong style="color:${tCls}">${totPnl>=0?'+':''}$${totPnl.toFixed(2)} (${totPnl>=0?'+':''}₩${Math.round(totPnl*fx).toLocaleString()} / ${totPct>=0?'+':''}${totPct.toFixed(2)}%)</strong>`;
+    document.getElementById('pSummary').innerHTML = `환율: <strong>${fx.toFixed(2)}원/$</strong> · 총 투자금: <strong>$${totCost.toFixed(2)} (₩${Math.round(totCost*fx).toLocaleString()})</strong> · 총 평가금(수수료-0.2%): <strong>$${totVal.toFixed(2)} (₩${Math.round(totVal*fx).toLocaleString()})</strong> · 총 손익: <strong style="color:${tCls}">${totPnl>=0?'+':''}$${totPnl.toFixed(2)} (${totPnl>=0?'+':''}₩${Math.round(totPnl*fx).toLocaleString()} / ${totPct>=0?'+':''}${totPct.toFixed(2)}%)</strong>`;
   }catch(e){
     document.getElementById('pts').textContent = '조회 오류';
   }
