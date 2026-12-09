@@ -198,8 +198,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
 <div class="card">
   <div class="form-row">
     <input id="inSym" placeholder="티커 (예: CMCSA, SOXL, NVDA)" style="width:190px;text-transform:uppercase">
-    <input id="inBuy" type="number" step="any" placeholder="구매가 ($)" style="width:130px">
-    <input id="inQty" type="number" step="any" placeholder="수량 (기본 1)" value="1" style="width:110px">
+    <input id="inBuy" type="number" step="any" placeholder="구매가($, 비우면 관심)" style="width:155px">
+    <input id="inQty" type="number" step="any" placeholder="수량 (비우면 관심)" style="width:130px">
     <button class="btn" style="background:#0f766e" onclick="addStock()">➕ 종목 추가</button>
   </div>
   <div id="pSummary" style="margin-top:12px;font-size:14px;color:#cbd5e1"></div>
@@ -218,14 +218,19 @@ function loadList(){
 function saveList(arr){ localStorage.setItem(LS_KEY, JSON.stringify(arr)); }
 function addStock(){
   var sym = (document.getElementById('inSym').value || '').trim().toUpperCase();
-  var buy = parseFloat(document.getElementById('inBuy').value);
-  var qty = parseFloat(document.getElementById('inQty').value) || 1;
-  if(!sym || isNaN(buy) || buy <= 0){ alert('티커와 구매가를 정확히 입력해 주세요.'); return; }
+  var rawBuy = document.getElementById('inBuy').value;
+  var rawQty = document.getElementById('inQty').value;
+  var buy = rawBuy ? parseFloat(rawBuy) : 0;
+  var qty = rawQty ? parseFloat(rawQty) : (buy > 0 ? 1 : 0);
+  if(!sym){ alert('티커를 입력해 주세요.'); return; }
+  if(isNaN(buy) || buy < 0) buy = 0;
+  if(isNaN(qty) || qty < 0) qty = 0;
   var list = loadList().filter(x => x.sym !== sym);
   list.push({sym:sym, buy:buy, qty:qty});
   saveList(list);
   document.getElementById('inSym').value = '';
   document.getElementById('inBuy').value = '';
+  document.getElementById('inQty').value = '';
   refreshAll();
 }
 function removeStock(sym){
@@ -248,14 +253,19 @@ async function refreshAll(){
     body.innerHTML = list.map(item => {
       var q = map[item.sym] || {};
       var cur = q.Ok ? q.Price : 0;
-      var pnl = cur > 0 ? (cur - item.buy) * item.qty : 0;
-      var pnlPct = (cur > 0 && item.buy > 0) ? ((cur - item.buy) / item.buy) * 100 : 0;
-      if(cur > 0){ totCost += item.buy * item.qty; totVal += cur * item.qty; }
+      var isWatch = !(item.buy > 0 && item.qty > 0);
+      var pnl = (!isWatch && cur > 0) ? (cur - item.buy) * item.qty : 0;
+      var pnlPct = (!isWatch && cur > 0) ? ((cur - item.buy) / item.buy) * 100 : 0;
+      if(!isWatch && cur > 0){ totCost += item.buy * item.qty; totVal += cur * item.qty; }
       var pCls = pnl >= 0 ? '#34d399' : '#fb7185';
       var dCls = (q.ChangePct || 0) >= 0 ? '#34d399' : '#fb7185';
       var curKrw = cur > 0 ? Math.round(cur * fx).toLocaleString() + '원' : '';
-      var pnlKrw = cur > 0 ? (pnl >= 0 ? '+' : '') + Math.round(pnl * fx).toLocaleString() + '원' : '';
-      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a><br><span style="font-size:11px;color:#94a3b8">${q.Name || ''}</span></td><td style="text-align:right">$${item.buy.toFixed(2)}</td><td style="text-align:right">${item.qty}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnl>=0?'+':'')+'$'+pnl.toFixed(2)+'<br><span style="font-size:11px">'+pnlKrw+'</span>' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-'}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
+      var pnlKrw = (!isWatch && cur > 0) ? (pnl >= 0 ? '+' : '') + Math.round(pnl * fx).toLocaleString() + '원' : '';
+      var buyTxt = isWatch ? '<span style="color:#fbbf24;font-size:11.5px">관심종목</span>' : '$'+item.buy.toFixed(2);
+      var qtyTxt = isWatch ? '-' : item.qty;
+      var pnlTxt = isWatch ? '-' : (cur>0 ? (pnl>=0?'+':'')+'$'+pnl.toFixed(2)+'<br><span style="font-size:11px">'+pnlKrw+'</span>' : '-');
+      var pctTxt = isWatch ? '-' : (cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-');
+      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a><br><span style="font-size:11px;color:#94a3b8">${q.Name || ''}</span></td><td style="text-align:right">${buyTxt}</td><td style="text-align:right">${qtyTxt}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pnlTxt}</td><td style="text-align:right;color:${isWatch?'#94a3b8':pCls};font-weight:700">${pctTxt}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
     }).join('');
     var totPnl = totVal - totCost;
     var totPct = totCost > 0 ? (totPnl / totCost) * 100 : 0;
