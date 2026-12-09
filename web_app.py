@@ -243,6 +243,7 @@ async function refreshAll(){
     var d = await r.json();
     document.getElementById('pts').textContent = '업데이트: ' + d.updatedAt;
     var map = {}; (d.items || []).forEach(it => { map[it.Symbol] = it; });
+    var fx = d.krwRate || 1315;
     var totCost = 0, totVal = 0;
     body.innerHTML = list.map(item => {
       var q = map[item.sym] || {};
@@ -252,12 +253,14 @@ async function refreshAll(){
       if(cur > 0){ totCost += item.buy * item.qty; totVal += cur * item.qty; }
       var pCls = pnl >= 0 ? '#34d399' : '#fb7185';
       var dCls = (q.ChangePct || 0) >= 0 ? '#34d399' : '#fb7185';
-      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a></td><td style="text-align:right">$${item.buy.toFixed(2)}</td><td style="text-align:right">${item.qty}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2) : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnl>=0?'+':'')+pnl.toFixed(2) : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-'}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
+      var curKrw = cur > 0 ? Math.round(cur * fx).toLocaleString() + '원' : '';
+      var pnlKrw = cur > 0 ? (pnl >= 0 ? '+' : '') + Math.round(pnl * fx).toLocaleString() + '원' : '';
+      return `<tr><td><a href="https://finance.yahoo.com/quote/${encodeURIComponent(item.sym)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none">${item.sym}</a></td><td style="text-align:right">$${item.buy.toFixed(2)}</td><td style="text-align:right">${item.qty}</td><td style="text-align:right;font-weight:700">${cur>0 ? '$'+cur.toFixed(2)+'<br><span style="font-size:11px;color:#94a3b8">₩'+curKrw+'</span>' : '조회실패'}</td><td style="text-align:right;color:${dCls}">${q.Ok ? (q.ChangePct>=0?'+':'')+q.ChangePct.toFixed(2)+'%' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnl>=0?'+':'')+'$'+pnl.toFixed(2)+'<br><span style="font-size:11px">'+pnlKrw+'</span>' : '-'}</td><td style="text-align:right;color:${pCls};font-weight:700">${cur>0 ? (pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%' : '-'}</td><td><button class="btn-del" onclick="removeStock('${item.sym}')">삭제</button></td></tr>`;
     }).join('');
     var totPnl = totVal - totCost;
     var totPct = totCost > 0 ? (totPnl / totCost) * 100 : 0;
     var tCls = totPnl >= 0 ? '#34d399' : '#fb7185';
-    document.getElementById('pSummary').innerHTML = `총 투자금: <strong>$${totCost.toFixed(2)}</strong> · 총 평가금: <strong>$${totVal.toFixed(2)}</strong> · 총 손익: <strong style="color:${tCls}">${totPnl>=0?'+':''}$${totPnl.toFixed(2)} (${totPct>=0?'+':''}${totPct.toFixed(2)}%)</strong>`;
+    document.getElementById('pSummary').innerHTML = `환율: <strong>${fx.toFixed(2)}원/$</strong> · 총 투자금: <strong>$${totCost.toFixed(2)} (₩${Math.round(totCost*fx).toLocaleString()})</strong> · 총 평가금: <strong>$${totVal.toFixed(2)} (₩${Math.round(totVal*fx).toLocaleString()})</strong> · 총 손익: <strong style="color:${tCls}">${totPnl>=0?'+':''}$${totPnl.toFixed(2)} (${totPnl>=0?'+':''}₩${Math.round(totPnl*fx).toLocaleString()} / ${totPct>=0?'+':''}${totPct.toFixed(2)}%)</strong>`;
   }catch(e){
     document.getElementById('pts').textContent = '조회 오류';
   }
@@ -290,8 +293,10 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             raw_syms = (qs.get("symbols") or [""])[0]
             syms = [s.strip().upper() for s in raw_syms.split(",") if s.strip()][:20]
             items = analyzer_engine.fetch_5m_watch(syms) if syms else []
+            fx_list = analyzer_engine.fetch_5m_watch(["KRW=X"])
+            krw_rate = fx_list[0]["Price"] if (fx_list and fx_list[0].get("Ok") and fx_list[0].get("Price", 0) > 0) else 1315.0
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
-            self._send_json({"ok": True, "updatedAt": kst, "items": items})
+            self._send_json({"ok": True, "updatedAt": kst, "krwRate": krw_rate, "items": items})
             return
 
         if self.path == "/portfolio":
