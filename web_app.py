@@ -20,6 +20,42 @@ _chat_lock = threading.Lock()
 _chat_messages = []
 _chat_next_id = 1
 
+def _ask_gemini_async(history_snapshot):
+    global _chat_next_id
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return
+    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    lines = []
+    for m in history_snapshot[-10:]:
+        lines.append(f"{m.get('nick', '익명')}: {m.get('text', '')}")
+    prompt = (
+        "You are Gemini, a friendly and helpful participant in an open Korean chat room. "
+        "If ChatGPT or other users said something, you can naturally react to them. Reply concisely in Korean.\n\n"
+        + "\n".join(lines)
+        + "\nGemini:"
+    )
+    try:
+        import urllib.request
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+        req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        if reply:
+            kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+            with _chat_lock:
+                _chat_messages.append({"id": _chat_next_id, "nick": "Gemini", "text": reply[:500], "time": kst_time})
+                _chat_next_id += 1
+                if len(_chat_messages) > 200:
+                    del _chat_messages[:-200]
+    except Exception as exc:
+        kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+        with _chat_lock:
+            _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": f"Gemini 응답 오류: {exc}", "time": kst_time})
+            _chat_next_id += 1
+
 def _ask_chatgpt_async(history_snapshot):
     global _chat_next_id
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
@@ -89,7 +125,7 @@ CHAT_PAGE_HTML = """<!doctype html>
   <h1>💬 오픈 채팅방</h1>
   <div class="nick-box">
     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:#38bdf8;font-weight:600;">
-      <input type="checkbox" id="aiToggle" checked style="width:auto;cursor:pointer;"> 🤖 ChatGPT
+      <input type="checkbox" id="aiToggle" checked style="width:auto;cursor:pointer;"> 🤖 AI 응답 (Gemini·GPT)
     </label>
     <span>닉네임:</span>
     <input id="nick" maxlength="20" placeholder="닉네임">
@@ -618,12 +654,17 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     if len(_chat_messages) > 200:
                         del _chat_messages[:-200]
                     snapshot = list(_chat_messages)
-                if body.get("ai") or text.lower().startswith("@gpt") or text.lower().startswith("@ai"):
-                    if os.environ.get("OPENAI_API_KEY", "").strip():
+                low = text.lower()
+                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini"):
+                    has_gem = bool(os.environ.get("GEMINI_API_KEY", "").strip())
+                    has_gpt = bool(os.environ.get("OPENAI_API_KEY", "").strip())
+                    if has_gem and (body.get("ai") or low.startswith("@gemini") or low.startswith("@ai")):
+                        threading.Thread(target=_ask_gemini_async, args=(snapshot,), daemon=True).start()
+                    if has_gpt and (body.get("ai") or low.startswith("@gpt") or low.startswith("@ai")):
                         threading.Thread(target=_ask_chatgpt_async, args=(snapshot,), daemon=True).start()
-                    elif text.lower().startswith("@gpt") or text.lower().startswith("@ai"):
+                    if not has_gem and not has_gpt and (low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini")):
                         with _chat_lock:
-                            _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": "Render 환경변수에 OPENAI_API_KEY를 등록하면 ChatGPT가 응답합니다.", "time": kst_time})
+                            _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": "Render 환경변수에 GEMINI_API_KEY 또는 OPENAI_API_KEY를 등록하면 AI가 응답합니다.", "time": kst_time})
                             _chat_next_id += 1
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
