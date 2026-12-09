@@ -202,6 +202,13 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;borde
     <input id="inQty" type="number" step="any" placeholder="수량 (비우면 관심)" style="width:130px">
     <button class="btn" style="background:#0f766e" onclick="addStock()">➕ 종목 추가</button>
   </div>
+  <div id="editBar" style="display:none;margin-top:10px;padding:10px;background:#0f172a;border:1px solid #38bdf8;border-radius:10px;" class="form-row">
+    <strong id="edSymLbl" style="color:#38bdf8"></strong>
+    <input id="edBuy" type="number" step="any" placeholder="평균 구매가($)" style="width:130px">
+    <input id="edQty" type="number" step="any" placeholder="수량" style="width:100px">
+    <button class="btn" style="background:#0284c7;padding:6px 12px" onclick="saveEdit()">저장</button>
+    <button class="btn" style="background:#475569;padding:6px 12px" onclick="cancelEdit()">취소</button>
+  </div>
   <div id="pSummary" style="margin-top:12px;font-size:14px;color:#cbd5e1"></div>
 </div>
 <div class="card" style="overflow-x:auto">
@@ -248,18 +255,29 @@ function adjQty(sym, delta){
   saveList(list);
   refreshAll();
 }
+var _editingSym = '';
 function editStock(sym){
   var list = loadList();
   var cur = list.find(x => x.sym === sym);
   if(!cur) return;
-  var newBuy = prompt(sym + ' 평균 구매가($)를 입력하세요 (관심종목은 0):', cur.buy || 0);
-  if(newBuy === null) return;
-  var newQty = prompt(sym + ' 수량을 입력하세요 (관심종목은 0):', cur.qty || 0);
-  if(newQty === null) return;
-  var b = Math.max(0, parseFloat(newBuy) || 0);
-  var q = Math.max(0, parseFloat(newQty) || 0);
-  saveList(list.map(x => x.sym === sym ? {sym:sym, buy:b, qty:q} : x));
+  _editingSym = sym;
+  document.getElementById('edSymLbl').textContent = sym + ' 수정:';
+  document.getElementById('edBuy').value = cur.buy || 0;
+  document.getElementById('edQty').value = cur.qty || 0;
+  document.getElementById('editBar').style.display = 'flex';
+  document.getElementById('edBuy').focus();
+}
+function saveEdit(){
+  if(!_editingSym) return;
+  var b = Math.max(0, parseFloat(document.getElementById('edBuy').value) || 0);
+  var q = Math.max(0, parseFloat(document.getElementById('edQty').value) || 0);
+  saveList(loadList().map(x => x.sym === _editingSym ? {sym:_editingSym, buy:b, qty:q} : x));
+  cancelEdit();
   refreshAll();
+}
+function cancelEdit(){
+  _editingSym = '';
+  document.getElementById('editBar').style.display = 'none';
 }
 async function refreshAll(){
   var list = loadList();
