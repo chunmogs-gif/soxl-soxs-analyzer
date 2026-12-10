@@ -80,6 +80,8 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
         pass
 
 def _get_live_market_context():
+    kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
+    ctx = f" [현재 시각: {kst_now}]"
     try:
         import analyzer_engine
         items = analyzer_engine.fetch_5m_watch(["SOXL", "SOXS"])
@@ -88,10 +90,10 @@ def _get_live_market_context():
             if it.get("Ok"):
                 parts.append(f"{it['Symbol']}: ${it['Price']:.2f} ({it.get('ChangePct', 0):+.2f}%)")
         if parts:
-            return " [실시간 시세: " + ", ".join(parts) + "]"
+            ctx += " [실시간 시세: " + ", ".join(parts) + "]"
     except Exception:
         pass
-    return ""
+    return ctx
 
 def _ask_gemini_async(history_snapshot):
     global _chat_next_id
