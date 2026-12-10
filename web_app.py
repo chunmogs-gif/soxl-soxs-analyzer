@@ -88,33 +88,32 @@ def _load_chat_store():
 _load_chat_store()
 
 def _web_search_context(query):
-    if not query:
+    if not query or len(query.strip()) < 3:
         return ""
-    kws = ("최신", "뉴스", "검색", "오늘", "요즘", "발표", "일정", "이슈", "트렌드", "속보")
-    if not any(k in query for k in kws):
+    skip_kws = ("안녕", "고마워", "수고", "잘자", "ㅋㅋ", "ㅎㅎ", "네", "응", "오케이")
+    q_clean = query.strip()
+    if q_clean in skip_kws:
         return ""
     try:
         import urllib.request
         import urllib.parse
-        import xml.etree.ElementTree as ET
-        q = urllib.parse.quote(query[:80])
-        url = f"https://news.google.com/rss/search?q={q}&hl=ko&gl=KR&ceid=KR:ko"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            xml_data = resp.read()
-        root = ET.fromstring(xml_data)
-        items = root.findall(".//item")[:4]
-        if not items:
-            return ""
+        import re as _re
         kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
+        q = urllib.parse.quote(q_clean[:100])
+        url = f"https://html.duckduckgo.com/html/?q={q}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            html_txt = resp.read().decode("utf-8", errors="replace")
+        titles = _re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html_txt, _re.S)
+        snippets = _re.findall(r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', html_txt, _re.S)
         lines = []
-        for it in items:
-            t = (it.findtext("title") or "").strip()
-            d = (it.findtext("pubDate") or "").strip()[:16]
+        for idx, (href, raw_t) in enumerate(titles[:4]):
+            t = _re.sub(r"<[^>]+>", "", raw_t).strip()
+            s = _re.sub(r"<[^>]+>", "", snippets[idx]).strip() if idx < len(snippets) else ""
             if t:
-                lines.append(f"- {t} ({d})")
+                lines.append(f"- {t} | {href} | {s[:160]}")
         if lines:
-            return f"\n[실시간 뉴스 검색 결과 (출처: Google News RSS, 조회: {kst_now})]\n" + "\n".join(lines) + "\n"
+            return f"\n[실시간 웹 검색 결과 (출처: DuckDuckGo, 조회: {kst_now})]\n" + "\n".join(lines) + "\n"
     except Exception:
         pass
     return ""
