@@ -131,7 +131,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
     recent = history_snapshot[-25:]
     last_user_txt = next((m.get("text", "") for m in reversed(recent) if m.get("nick") not in ("ChatGPT", "Gemini", "미니", "Claude", "시스템")), "")
     is_complex = len(last_user_txt) > 60 or any(k in last_user_txt for k in ("코드", "문서", "작성", "분석", "비교", "검토", "설명", "전략", "설계"))
-    out_tokens = 4096 if is_complex else 1200
+    out_tokens = 4096 if is_complex else 2048
 
     older_summary = ""
     if len(history_snapshot) > 25:
@@ -159,21 +159,31 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 return
             model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-20250514").strip() or "claude-sonnet-4-20250514"
             prompt_txt = older_summary + "\n".join(lines) + f"\n{nick_label}:"
-            req_body = json.dumps({
-                "model": model,
-                "max_tokens": out_tokens,
-                "system": sys_role + market_ctx,
-                "messages": [{"role": "user", "content": prompt_txt}],
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                "https://api.anthropic.com/v1/messages",
-                data=req_body,
-                headers={"Content-Type": "application/json", "x-api-key": api_key, "anthropic-version": "2023-06-01"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=35) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            reply = data["content"][0]["text"].strip()
+            for c_model in [model, "claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"]:
+                req_body = json.dumps({
+                    "model": c_model,
+                    "max_tokens": out_tokens,
+                    "system": sys_role + market_ctx,
+                    "messages": [{"role": "user", "content": prompt_txt}],
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    "https://api.anthropic.com/v1/messages",
+                    data=req_body,
+                    headers={"Content-Type": "application/json", "x-api-key": api_key, "anthropic-version": "2023-06-01"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=35) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                    reply = data["content"][0]["text"].strip()
+                    if c_model != model and reply:
+                        reply += f"\n(응답 모델: {c_model})"
+                    break
+                except urllib.error.HTTPError as he:
+                    if he.code not in (400, 404):
+                        raise
+                except Exception:
+                    pass
         elif provider == "openai":
             api_key = os.environ.get("OPENAI_API_KEY", "").strip()
             if not api_key:
