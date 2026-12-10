@@ -157,10 +157,10 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
             if not api_key:
                 return
-            model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-20250514").strip() or "claude-sonnet-4-20250514"
+            model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-6").strip() or "claude-sonnet-4-6"
             prompt_txt = older_summary + "\n".join(lines) + f"\n{nick_label}:"
             c_err = ""
-            for c_model in [model, "claude-3-7-sonnet-latest", "claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"]:
+            for c_model in [model, "claude-sonnet-4-5-20250929", "claude-haiku-4-5-20251001", "claude-sonnet-4-20250514"]:
                 req_body = json.dumps({
                     "model": c_model,
                     "max_tokens": out_tokens,
