@@ -89,7 +89,7 @@ _load_chat_store()
 
 def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr):
     recent = history_snapshot[-25:]
-    extra_txt = " ".join(m.get("text", "") for m in recent[-5:]) if id_attr == "stock" else ""
+    extra_txt = " ".join(m.get("text", "") for m in recent[-5:]) if id_attr in ("stock", "jbg") else ""
     market_ctx = _get_live_market_context(extra_txt)
     lines = [f"{m.get('nick', '익명')}: {m.get('text', '')}" for m in recent]
     reply = ""
@@ -100,11 +100,11 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
             if not api_key:
                 return
-            model = os.environ.get("ANTHROPIC_MODEL", "claude-3-5-haiku-latest").strip() or "claude-3-5-haiku-latest"
+            model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-20250514").strip() or "claude-sonnet-4-20250514"
             prompt_txt = "\n".join(lines) + f"\n{nick_label}:"
             req_body = json.dumps({
                 "model": model,
-                "max_tokens": 500,
+                "max_tokens": 1200,
                 "system": sys_role + market_ctx,
                 "messages": [{"role": "user", "content": prompt_txt}],
             }).encode("utf-8")
@@ -127,7 +127,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 role = "assistant" if m.get("nick") == nick_label else "user"
                 content = m.get("text", "") if role == "assistant" else f"{m.get('nick', '익명')}: {m.get('text', '')}"
                 msgs.append({"role": role, "content": content})
-            req_body = json.dumps({"model": model, "messages": msgs, "max_tokens": 500}).encode("utf-8")
+            req_body = json.dumps({"model": model, "messages": msgs, "max_tokens": 1200}).encode("utf-8")
             req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=req_body, headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}, method="POST")
             with urllib.request.urlopen(req, timeout=25) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -136,7 +136,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             api_key = os.environ.get("GEMINI_API_KEY", "").strip()
             if not api_key:
                 return
-            model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
+            model = os.environ.get("GEMINI_MODEL", "gemini-2.5-pro").strip() or "gemini-2.5-pro"
             prompt = sys_role + market_ctx + "\n\n" + "\n".join(lines) + f"\n{nick_label}:"
             req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
             data = None
@@ -159,10 +159,10 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             with lock_obj:
                 global _stock_chat_next_id, _jbg_chat_next_id
                 if id_attr == "jbg":
-                    msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply[:500], "time": kst_time})
+                    msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply[:1800], "time": kst_time})
                     _jbg_chat_next_id += 1
                 else:
-                    msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:500], "time": kst_time})
+                    msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:1800], "time": kst_time})
                     _stock_chat_next_id += 1
                 _save_chat_store()
     except Exception:
@@ -174,13 +174,13 @@ def _get_live_market_context(extra_text=""):
     try:
         import re
         import analyzer_engine
-        tickers = ["SOXL", "SOXS"]
+        tickers = ["SOXL", "SOXS", "QQQ", "SOXX", "KRW=X"]
         if extra_text:
             found = re.findall(r"\b[A-Z]{2,5}\b", extra_text.upper())
             for sym in found:
                 if sym not in tickers and sym not in ("KST", "USD", "KRW", "ETF", "API", "JBG", "SOS", "CEO", "FED", "FOMC"):
                     tickers.append(sym)
-                if len(tickers) >= 6:
+                if len(tickers) >= 8:
                     break
         items = analyzer_engine.fetch_5m_watch(tickers)
         parts = []
@@ -1151,8 +1151,14 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     snapshot = list(_jbg_chat_messages)
                 low = text.lower()
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
-                    s_gpt = "You are ChatGPT, an insightful, natural, and logical Korean assistant in the JBG room. Answer directly with clear reasoning, avoid robotic filler, remember prior context, and provide deep SOXL/SOXS & market analysis when asked."
-                    s_gem = "You are Gemini, a sharp, data-driven Korean strategist in the JBG room. Answer directly with evidence and risk/opportunity balance, remember prior context, and reply naturally in Korean."
+                    jbg_rules = (
+                        "Understand user intent and prior context without repeating questions. "
+                        "Keep simple questions concise, and analyze complex questions step-by-step with clear reasoning. "
+                        "For SOXL/SOXS, semiconductors, Nasdaq, rates, FX, and volatility, clearly separate [사실], [추정], and [전망] without unfounded certainty. "
+                        "Write naturally in Korean without robotic filler."
+                    )
+                    s_gpt = f"You are ChatGPT in the JBG room. {jbg_rules}"
+                    s_gem = f"You are Gemini in the JBG room. {jbg_rules}"
                     s_mini = "You are 미니, the cute energetic youngest sibling AI in the JBG Korean chat room. Reply concisely and naturally in Korean."
                     if os.environ.get("GEMINI_API_KEY", "").strip():
                         threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
