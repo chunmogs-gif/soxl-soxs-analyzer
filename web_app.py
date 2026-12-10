@@ -28,6 +28,42 @@ _jbg_chat_lock = threading.Lock()
 _jbg_chat_messages = []
 _jbg_chat_next_id = 1
 
+CHAT_STORE_PATH = ROOT_DIR / "output" / "chat_history.json"
+
+def _save_chat_store():
+    try:
+        CHAT_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "chat": _chat_messages[-200:],
+            "stock": _stock_chat_messages[-200:],
+            "jbg": _jbg_chat_messages[-200:],
+        }
+        CHAT_STORE_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+def _load_chat_store():
+    global _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id
+    try:
+        if CHAT_STORE_PATH.exists():
+            data = json.loads(CHAT_STORE_PATH.read_text(encoding="utf-8"))
+            if isinstance(data.get("chat"), list):
+                _chat_messages.extend(data["chat"][-200:])
+                if _chat_messages:
+                    _chat_next_id = max(m.get("id", 0) for m in _chat_messages) + 1
+            if isinstance(data.get("stock"), list):
+                _stock_chat_messages.extend(data["stock"][-200:])
+                if _stock_chat_messages:
+                    _stock_chat_next_id = max(m.get("id", 0) for m in _stock_chat_messages) + 1
+            if isinstance(data.get("jbg"), list):
+                _jbg_chat_messages.extend(data["jbg"][-200:])
+                if _jbg_chat_messages:
+                    _jbg_chat_next_id = max(m.get("id", 0) for m in _jbg_chat_messages) + 1
+    except Exception:
+        pass
+
+_load_chat_store()
+
 def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr):
     market_ctx = _get_live_market_context()
     lines = [f"{m.get('nick', '익명')}: {m.get('text', '')}" for m in history_snapshot[-10:]]
@@ -105,6 +141,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                     _stock_chat_next_id += 1
                 if len(msg_list) > 200:
                     del msg_list[:-200]
+                _save_chat_store()
     except Exception:
         pass
 
