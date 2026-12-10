@@ -507,6 +507,88 @@ def _ask_chatgpt_async(history_snapshot):
             _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": f"ChatGPT 응답 오류: {exc}", "time": kst_time})
             _chat_next_id += 1
 
+SUNBONG_PAGE_HTML = """<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>순봉이네 부뚜막 — 매일 아침 정성껏, 엄마의 손맛 그대로</title>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#FDF6EC;color:#3E2723;font-family:'Noto Sans KR',sans-serif;line-height:1.6}
+  header{background:#FDF6EC;border-bottom:1px solid #E8D8C3;position:sticky;top:0;z-index:50}
+  .nav{max-width:1100px;margin:0 auto;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+  .logo{font-family:'Nanum Myeongjo',serif;font-size:22px;font-weight:800;color:#8B2E2E}
+  .links{display:flex;gap:22px;font-size:15px;font-weight:500}
+  .links a{color:#5D4037;text-decoration:none}
+  .links a:hover{color:#8B2E2E}
+  .hero{background:linear-gradient(135deg,#FDF6EC 0%,#F5E6D3 100%);padding:64px 20px;text-align:center;border-bottom:1px solid #E8D8C3}
+  .hero .tag{display:inline-block;background:#C8864A;color:#fff;font-size:12.5px;font-weight:700;padding:5px 14px;border-radius:999px;margin-bottom:16px}
+  .hero h1{font-family:'Nanum Myeongjo',serif;font-size:38px;font-weight:800;color:#3E2723;margin-bottom:14px;line-height:1.3}
+  .hero p{font-size:16.5px;color:#6D4C41;max-width:560px;margin:0 auto 28px}
+  .cta{display:inline-block;background:#8B2E2E;color:#fff;text-decoration:none;padding:14px 32px;border-radius:10px;font-size:16px;font-weight:700}
+  .cta:hover{background:#702222}
+  .sec{max-width:1100px;margin:0 auto;padding:56px 20px}
+  .sec-title{font-family:'Nanum Myeongjo',serif;font-size:26px;font-weight:800;color:#3E2723;text-align:center;margin-bottom:32px}
+  .feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+  .feat{background:#fff;border:1px solid #E8D8C3;border-radius:14px;padding:24px;text-align:center}
+  .feat .ico{font-size:32px;margin-bottom:10px}
+  .feat h3{font-size:17px;color:#8B2E2E;margin-bottom:8px}
+  .feat p{font-size:14px;color:#6D4C41}
+  .menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+  .card{background:#fff;border:1px solid #E8D8C3;border-radius:14px;overflow:hidden}
+  .thumb{height:150px;background:linear-gradient(135deg,#C8864A,#8B2E2E);display:flex;align-items:center;justify-content:center;font-size:48px;color:#fff}
+  .card-body{padding:16px}
+  .card-body h4{font-size:16px;color:#3E2723;margin-bottom:6px}
+  .card-body .desc{font-size:13.5px;color:#6D4C41;margin-bottom:10px}
+  .card-body .price{font-size:15px;font-weight:700;color:#8B2E2E}
+  footer{background:#3E2723;color:#E8D8C3;padding:36px 20px;text-align:center;font-size:13.5px;margin-top:40px}
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <div class="logo">🍲 순봉이네 부뚜막</div>
+    <div class="links">
+      <a href="#menu">베스트 메뉴</a>
+      <a href="#features">브랜드 약속</a>
+      <a href="#sub">정기구독</a>
+      <a href="#footer">매장·고객센터</a>
+    </div>
+  </div>
+</header>
+<section class="hero">
+  <div class="tag">장보고식자재마트 직영 · 40년 반찬 장인</div>
+  <h1>매일 아침 정성껏,<br>엄마의 손맛 그대로</h1>
+  <p>엄선된 신선한 식재료로 당일 제조·당일 판매하는 130여 가지 건강한 집밥 반찬을 집 앞까지 전해드립니다.</p>
+  <a href="#menu" class="cta">오늘의 반찬 보러가기</a>
+</section>
+<section class="sec" id="features">
+  <h2 class="sec-title">순봉이네 부뚜막의 세 가지 약속</h2>
+  <div class="feats">
+    <div class="feat"><div class="ico">🌅</div><h3>당일 제조 · 당일 판매</h3><p>매일 새벽 갓 만든 신선한 반찬만을 원칙으로 합니다.</p></div>
+    <div class="feat"><div class="ico">🛡️</div><h3>세스코 위생 관리</h3><p>철저한 위생과 콜드체인 보냉 포장으로 안심 배송합니다.</p></div>
+    <div class="feat"><div class="ico">📦</div><h3>맞춤형 정기구독</h3><p>1인 가구 소포장부터 온 가족 한상까지 편하게 받아보세요.</p></div>
+  </div>
+</section>
+<section class="sec" id="menu">
+  <h2 class="sec-title">베스트 인기 반찬</h2>
+  <div class="menu-grid">
+    <div class="card"><div class="thumb">🦑</div><div class="card-body"><h4>불향 직화 낙지볶음</h4><p class="desc">통통한 낙지와 특제 매콤 양념의 깊은 불맛</p><div class="price">9,900원</div></div></div>
+    <div class="card"><div class="thumb">🐟</div><div class="card-body"><h4>겉바속촉 순살 고갈비</h4><p class="desc">비린내 없이 담백하게 구워낸 밥도둑</p><div class="price">8,500원</div></div></div>
+    <div class="card"><div class="thumb">🥩</div><div class="card-body"><h4>1등급 한우 소고기뭇국</h4><p class="desc">진하게 우려낸 깊고 깔끔한 국물</p><div class="price">7,900원</div></div></div>
+    <div class="card"><div class="thumb">🥬</div><div class="card-body"><h4>향긋한 깻잎무침</h4><p class="desc">한 장 한 장 정성껏 양념한 밥반찬</p><div class="price">4,500원</div></div></div>
+  </div>
+</section>
+<footer id="footer">
+  <p><strong>순봉이네 부뚜막</strong> | (주)장보고식자재마트 직영 외식사업부</p>
+  <p style="margin-top:6px;opacity:0.8">고객센터 · 정기구독 문의 | 네이버 스마트스토어 · 쿠팡 입점</p>
+</footer>
+</body>
+</html>
+"""
+
 TERRITORY_PAGE_HTML = """<!doctype html>
 <html lang="ko">
 <head>
@@ -1171,6 +1253,16 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             krw_rate = fx_list[0]["Price"] if (fx_list and fx_list[0].get("Ok") and fx_list[0].get("Price", 0) > 0) else 1315.0
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
             self._send_json({"ok": True, "updatedAt": kst, "krwRate": krw_rate, "items": items})
+            return
+
+        if self.path.startswith("/sunbong"):
+            data = SUNBONG_PAGE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if self.path.startswith("/territory"):
