@@ -32,21 +32,44 @@ CHAT_STORE_PATH = ROOT_DIR / "output" / "chat_history.json"
 
 def _save_chat_store():
     try:
-        CHAT_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "chat": _chat_messages[-200:],
             "stock": _stock_chat_messages[-200:],
             "jbg": _jbg_chat_messages[-200:],
         }
-        CHAT_STORE_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        raw_json = json.dumps(payload, ensure_ascii=False)
+        CHAT_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CHAT_STORE_PATH.write_text(raw_json, encoding="utf-8")
+        up_url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/")
+        up_tok = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip()
+        if up_url and up_tok:
+            import urllib.request
+            req = urllib.request.Request(
+                f"{up_url}/set/soxl_chat_history",
+                data=raw_json.encode("utf-8"),
+                headers={"Authorization": f"Bearer {up_tok}"},
+                method="POST",
+            )
+            urllib.request.urlopen(req, timeout=5).read()
     except Exception:
         pass
 
 def _load_chat_store():
     global _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id
     try:
-        if CHAT_STORE_PATH.exists():
+        data = None
+        up_url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/")
+        up_tok = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip()
+        if up_url and up_tok:
+            import urllib.request
+            req = urllib.request.Request(f"{up_url}/get/soxl_chat_history", headers={"Authorization": f"Bearer {up_tok}"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                res = json.loads(resp.read().decode("utf-8"))
+                if res.get("result"):
+                    data = json.loads(res["result"])
+        if data is None and CHAT_STORE_PATH.exists():
             data = json.loads(CHAT_STORE_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
             if isinstance(data.get("chat"), list):
                 _chat_messages.extend(data["chat"][-200:])
                 if _chat_messages:
