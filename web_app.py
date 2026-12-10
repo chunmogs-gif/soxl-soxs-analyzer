@@ -1261,8 +1261,9 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                         s_claude = f"You are Claude (Risk & Counter-Argument Analyst) in the JBG room. {stk_base}"
                     else:
                         gen_base = (
-                            "Answer the user's question directly and naturally in Korean without stock-analysis formatting. "
-                            "Infer omitted subjects from prior context, correct flawed premises, complete coding/writing tasks end-to-end, and admit uncertainty honestly."
+                            "Answer the user directly and naturally in Korean without stock-analysis formatting. "
+                            "NEVER output internal handoff messages or roleplay to other AIs (e.g. '지피야', 'GPT에게 전달'). "
+                            "Use the provided [실시간 웹 검색 결과] if present; if info is missing, state it honestly without guessing."
                         )
                         s_gpt = f"You are ChatGPT in the JBG room. {gen_base}"
                         s_gem = f"You are Gemini in the JBG room. {gen_base}"
