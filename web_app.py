@@ -265,6 +265,25 @@ def _get_live_market_context(extra_text=""):
                 parts.append(f"{it['Symbol']}: {it['Price']:.2f} ({it.get('ChangePct', 0):+.2f}%)")
         if parts:
             ctx += f" [실시간/지연 시세(출처: Yahoo Finance, 조회: {kst_now}): " + ", ".join(parts) + "]"
+        try:
+            import urllib.request
+            tech_parts = []
+            for t_sym in ("SOXL", "SOXX", "QQQ"):
+                u = f"https://query1.finance.yahoo.com/v8/finance/chart/{t_sym}?range=1mo&interval=1d"
+                rq = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(rq, timeout=4) as rs:
+                    jd = json.loads(rs.read().decode("utf-8"))
+                q = jd["chart"]["result"][0]["indicators"]["quote"][0]
+                closes = [c for c in (q.get("close") or []) if c is not None]
+                highs = [h for h in (q.get("high") or []) if h is not None]
+                lows = [l for l in (q.get("low") or []) if l is not None]
+                if closes and highs and lows:
+                    ma20 = sum(closes[-20:]) / len(closes[-20:])
+                    tech_parts.append(f"{t_sym}(20일저:${min(lows[-20:]):.2f}/고:${max(highs[-20:]):.2f}/MA20:${ma20:.2f})")
+            if tech_parts:
+                ctx += " [20일 차트 실측: " + ", ".join(tech_parts) + "]"
+        except Exception:
+            pass
     except Exception:
         pass
     return ctx
