@@ -88,8 +88,10 @@ def _load_chat_store():
 _load_chat_store()
 
 def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr):
-    market_ctx = _get_live_market_context()
-    lines = [f"{m.get('nick', '익명')}: {m.get('text', '')}" for m in history_snapshot[-10:]]
+    recent = history_snapshot[-25:]
+    extra_txt = " ".join(m.get("text", "") for m in recent[-5:]) if id_attr == "stock" else ""
+    market_ctx = _get_live_market_context(extra_txt)
+    lines = [f"{m.get('nick', '익명')}: {m.get('text', '')}" for m in recent]
     reply = ""
     try:
         import urllib.request
@@ -121,7 +123,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 return
             model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
             msgs = [{"role": "system", "content": sys_role + market_ctx}]
-            for m in history_snapshot[-10:]:
+            for m in recent:
                 role = "assistant" if m.get("nick") == nick_label else "user"
                 content = m.get("text", "") if role == "assistant" else f"{m.get('nick', '익명')}: {m.get('text', '')}"
                 msgs.append({"role": role, "content": content})
@@ -166,12 +168,21 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
     except Exception:
         pass
 
-def _get_live_market_context():
+def _get_live_market_context(extra_text=""):
     kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
     ctx = f" [현재 시각: {kst_now}]"
     try:
+        import re
         import analyzer_engine
-        items = analyzer_engine.fetch_5m_watch(["SOXL", "SOXS"])
+        tickers = ["SOXL", "SOXS"]
+        if extra_text:
+            found = re.findall(r"\b[A-Z]{2,5}\b", extra_text.upper())
+            for sym in found:
+                if sym not in tickers and sym not in ("KST", "USD", "KRW", "ETF", "API", "JBG", "SOS", "CEO", "FED", "FOMC"):
+                    tickers.append(sym)
+                if len(tickers) >= 6:
+                    break
+        items = analyzer_engine.fetch_5m_watch(tickers)
         parts = []
         for it in items:
             if it.get("Ok"):
@@ -512,7 +523,14 @@ CHAT_PAGE_HTML = """<!doctype html>
   </div>
 </div>
 <header>
-  <h1>💬 오픈 채팅방</h1>
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <h1>💬 오픈 채팅방</h1>
+    <div style="display:flex;gap:6px;font-size:12px">
+      <a href="/chat" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">일반</a>
+      <a href="/stock-chat" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">주식</a>
+      <a href="/jbg" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">JBG</a>
+    </div>
+  </div>
   <div class="nick-box">
     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:#38bdf8;font-weight:600;">
       <input type="checkbox" id="aiToggle" checked style="width:auto;cursor:pointer;"> 🤖 AI 응답 (Gemini·GPT)
