@@ -87,6 +87,38 @@ def _load_chat_store():
 
 _load_chat_store()
 
+def _web_search_context(query):
+    if not query:
+        return ""
+    kws = ("최신", "뉴스", "검색", "오늘", "요즘", "발표", "일정", "이슈", "트렌드", "속보")
+    if not any(k in query for k in kws):
+        return ""
+    try:
+        import urllib.request
+        import urllib.parse
+        import xml.etree.ElementTree as ET
+        q = urllib.parse.quote(query[:80])
+        url = f"https://news.google.com/rss/search?q={q}&hl=ko&gl=KR&ceid=KR:ko"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            xml_data = resp.read()
+        root = ET.fromstring(xml_data)
+        items = root.findall(".//item")[:4]
+        if not items:
+            return ""
+        kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
+        lines = []
+        for it in items:
+            t = (it.findtext("title") or "").strip()
+            d = (it.findtext("pubDate") or "").strip()[:16]
+            if t:
+                lines.append(f"- {t} ({d})")
+        if lines:
+            return f"\n[실시간 뉴스 검색 결과 (출처: Google News RSS, 조회: {kst_now})]\n" + "\n".join(lines) + "\n"
+    except Exception:
+        pass
+    return ""
+
 def _is_stock_query(text):
     low = (text or "").lower()
     kws = ("soxl", "soxs", "soxx", "qqq", "nvda", "주식", "시세", "나스닥", "반도체", "금리", "환율", "매수", "매도", "손절", "익절", "종목", "etf", "vix", "시장", "차트", "투자")
@@ -113,6 +145,8 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
     else:
         kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
         market_ctx = f" [현재 시각: {kst_now}]"
+    web_ctx = _web_search_context(last_user_txt) if id_attr == "jbg" else ""
+    market_ctx = market_ctx + web_ctx
 
     lines = [f"{m.get('nick', '익명')}: {m.get('text', '')}" for m in recent]
     reply = ""
@@ -1186,9 +1220,10 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
                     jbg_rules = (
                         "Act as a ChatGPT-grade intelligent assistant and professional market analyst. "
-                        "Lead with the direct answer first, then structure complex answers with clear headings, lists, or tables. "
-                        "Infer omitted subjects/objects from prior context, correct flawed premises, and admit uncertainty or tool limits honestly (NEVER fabricate prices or unverified facts). "
-                        "For coding requests, provide complete runnable code. "
+                        "Resolve omitted subjects/intent (e.g. '그렇게 해줘', '좀 더 좋게', '알아서 해줘') from prior context without unnecessary questions. "
+                        "Lead with the direct answer first, then structure complex answers with headings, lists, or tables. "
+                        "Deliver complete outputs (runnable code, reviewed docs, step-by-step plans) and self-check for accuracy, consistency, and zero fabricated facts/sources. "
+                        "Cite source & timestamp if web/news search or market data is provided; otherwise state limits honestly. "
                         "For SOXL/SOXS, analyze SOXX, QQQ, NVDA, US 10Y yield (^TNX), VIX (^VIX), and USD/KRW (KRW=X) together with bull/bear scenarios, rationale, risks, [사실]/[추정]/[전망], and end with [핵심 판단 & 판단 변경 조건]. Write naturally in Korean."
                     )
                     s_gpt = f"You are ChatGPT in the JBG room. {jbg_rules}"
