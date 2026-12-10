@@ -159,7 +159,8 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 return
             model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-20250514").strip() or "claude-sonnet-4-20250514"
             prompt_txt = older_summary + "\n".join(lines) + f"\n{nick_label}:"
-            for c_model in [model, "claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"]:
+            c_err = ""
+            for c_model in [model, "claude-3-7-sonnet-latest", "claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"]:
                 req_body = json.dumps({
                     "model": c_model,
                     "max_tokens": out_tokens,
@@ -180,10 +181,11 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                         reply += f"\n(응답 모델: {c_model})"
                     break
                 except urllib.error.HTTPError as he:
-                    if he.code not in (400, 404):
-                        raise
-                except Exception:
-                    pass
+                    c_err = f"HTTP {he.code} ({c_model}): {he.read().decode('utf-8', errors='replace')[:120]}"
+                except Exception as ce:
+                    c_err = f"{c_model}: {ce}"
+            if not reply and c_err:
+                reply = f"[Claude 오류] {c_err}"
         elif provider == "openai":
             api_key = os.environ.get("OPENAI_API_KEY", "").strip()
             if not api_key:
