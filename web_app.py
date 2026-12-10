@@ -339,6 +339,34 @@ def _run_jbg_orchestrated(snapshot, s_gem, s_claude, s_gpt):
         _jbg_chat_next_id += 1
         _save_chat_store()
 
+_tts_cache = {}
+
+def _get_tts_mp3(text):
+    key = (text or "").strip()[:300]
+    if not key:
+        return b""
+    if key in _tts_cache:
+        return _tts_cache[key]
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return b""
+    try:
+        import urllib.request
+        req_body = json.dumps({"model": "tts-1", "input": key, "voice": "nova"}).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.openai.com/v1/audio/speech",
+            data=req_body,
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            mp3 = resp.read()
+        if mp3:
+            _tts_cache[key] = mp3
+        return mp3
+    except Exception:
+        return b""
+
 def _get_live_market_context(extra_text=""):
     kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
     ctx = f" [현재 시각: {kst_now}]"
@@ -633,14 +661,19 @@ function playChords() {
   bgmTimer = setInterval(tick, 2200);
 }
 
+let currentAudio = null;
 function speakLine(txt) {
-  if (!audioOn || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(txt);
-  u.lang = 'ko-KR';
-  u.rate = 0.95;
-  u.pitch = 1.15;
-  window.speechSynthesis.speak(u);
+  if (!audioOn) return;
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  currentAudio = new Audio('/api/tts?text=' + encodeURIComponent(txt));
+  currentAudio.play().catch(() => {
+    if (window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(txt);
+      u.lang = 'ko-KR';
+      window.speechSynthesis.speak(u);
+    }
+  });
 }
 
 document.getElementById('bgmBtn').onclick = () => {
@@ -1429,6 +1462,23 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             krw_rate = fx_list[0]["Price"] if (fx_list and fx_list[0].get("Ok") and fx_list[0].get("Price", 0) > 0) else 1315.0
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
             self._send_json({"ok": True, "updatedAt": kst, "krwRate": krw_rate, "items": items})
+            return
+
+        if self.path.startswith("/api/tts"):
+            import urllib.parse
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            txt = (qs.get("text") or [""])[0]
+            mp3 = _get_tts_mp3(txt)
+            if mp3:
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.send_header("Content-Length", str(len(mp3)))
+                self.end_headers()
+                self.wfile.write(mp3)
+            else:
+                self.send_response(404)
+                self.end_headers()
             return
 
         if self.path.startswith("/story"):
