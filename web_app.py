@@ -220,10 +220,13 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 return
             model = os.environ.get("GEMINI_MODEL", "gemini-2.5-pro").strip() or "gemini-2.5-pro"
             prompt = sys_role + market_ctx + older_summary + "\n\n" + "\n".join(lines) + f"\n{nick_label}:"
-            req_body = json.dumps({
+            gem_payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"maxOutputTokens": out_tokens},
-            }).encode("utf-8")
+            }
+            if not need_market:
+                gem_payload["tools"] = [{"google_search": {}}]
+            req_body = json.dumps(gem_payload).encode("utf-8")
             data = None
             used_model = model
             for m_name in [model, "gemini-flash-latest", "gemma-4-31b-it", "gemma-4-26b-a4b-it"]:
