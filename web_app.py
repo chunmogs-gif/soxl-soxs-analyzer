@@ -1229,17 +1229,26 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     _jbg_chat_messages.append(msg)
                     snapshot = list(_jbg_chat_messages)
                 low = text.lower()
-                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
-                    jbg_rules = (
-                        "Act as a ChatGPT-grade intelligent assistant and professional market analyst. "
-                        "Resolve omitted subjects/intent (e.g. '그렇게 해줘', '좀 더 좋게', '알아서 해줘') from prior context without unnecessary questions. "
-                        "Lead with the direct answer first, then structure complex answers with headings, lists, or tables. "
-                        "Deliver complete outputs (runnable code, reviewed docs, step-by-step plans) and self-check for accuracy, consistency, and zero fabricated facts/sources. "
-                        "Cite source & timestamp if web/news search or market data is provided; otherwise state limits honestly. "
-                        "For SOXL/SOXS, analyze SOXX, QQQ, NVDA, US 10Y yield (^TNX), VIX (^VIX), and USD/KRW (KRW=X) together with bull/bear scenarios, rationale, risks, [사실]/[추정]/[전망], and end with [핵심 판단 & 판단 변경 조건]. Write naturally in Korean."
-                    )
-                    s_gpt = f"You are ChatGPT in the JBG room. {jbg_rules}"
-                    s_gem = f"You are Gemini in the JBG room. {jbg_rules}"
+                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니") or low.startswith("@claude"):
+                    is_stk = _is_stock_query(text)
+                    if is_stk:
+                        stk_base = (
+                            "Provide independent analysis (do not copy other AIs). "
+                            "Cover: market context & timestamp, SOXL vs SOXX comparison (distinguish leverage/tracking error/daily reset), "
+                            "semi drivers, Nasdaq/NVDA/^TNX/^VIX/KRW=X, bull & bear scenarios with concrete support/resistance & invalidation conditions, "
+                            "and mark missing data as [미확인]. End with [최종 판단 & 판단 변경 조건]. Write naturally in Korean."
+                        )
+                        s_gpt = f"You are ChatGPT (Macro & Scenario Strategist) in the JBG room. {stk_base}"
+                        s_gem = f"You are Gemini (Data Fact-Checker & Quantitative Analyst) in the JBG room. {stk_base}"
+                        s_claude = f"You are Claude (Risk & Counter-Argument Analyst) in the JBG room. {stk_base}"
+                    else:
+                        gen_base = (
+                            "Answer the user's question directly and naturally in Korean without stock-analysis formatting. "
+                            "Infer omitted subjects from prior context, correct flawed premises, complete coding/writing tasks end-to-end, and admit uncertainty honestly."
+                        )
+                        s_gpt = f"You are ChatGPT in the JBG room. {gen_base}"
+                        s_gem = f"You are Gemini in the JBG room. {gen_base}"
+                        s_claude = f"You are Claude in the JBG room. {gen_base}"
                     s_mini = "You are 미니, the cute energetic youngest sibling AI in the JBG Korean chat room. Reply concisely and naturally in Korean."
                     if os.environ.get("GEMINI_API_KEY", "").strip():
                         threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
@@ -1247,7 +1256,6 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     if os.environ.get("OPENAI_API_KEY", "").strip():
                         threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
                     if os.environ.get("ANTHROPIC_API_KEY", "").strip():
-                        s_claude = "You are Claude, a thoughtful and helpful participant in the JBg Korean chat room. Reply concisely in Korean."
                         threading.Thread(target=_call_ai_for_room, args=("anthropic", "Claude", s_claude, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
