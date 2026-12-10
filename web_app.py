@@ -87,10 +87,33 @@ def _load_chat_store():
 
 _load_chat_store()
 
+def _is_stock_query(text):
+    low = (text or "").lower()
+    kws = ("soxl", "soxs", "soxx", "qqq", "nvda", "주식", "시세", "나스닥", "반도체", "금리", "환율", "매수", "매도", "손절", "익절", "종목", "etf", "vix", "시장", "차트", "투자")
+    if any(k in low for k in kws):
+        return True
+    import re
+    return bool(re.search(r"\b[A-Z]{2,5}\b", text or ""))
+
 def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr):
     recent = history_snapshot[-25:]
-    extra_txt = " ".join(m.get("text", "") for m in recent[-5:]) if id_attr in ("stock", "jbg") else ""
-    market_ctx = _get_live_market_context(extra_txt)
+    last_user_txt = next((m.get("text", "") for m in reversed(recent) if m.get("nick") not in ("ChatGPT", "Gemini", "미니", "Claude", "시스템")), "")
+    is_complex = len(last_user_txt) > 60 or any(k in last_user_txt for k in ("코드", "문서", "작성", "분석", "비교", "검토", "설명", "전략", "설계"))
+    out_tokens = 4096 if is_complex else 1200
+
+    older_summary = ""
+    if len(history_snapshot) > 25:
+        older_pts = [f"{m.get('nick')}: {m.get('text', '')[:90]}" for m in history_snapshot[:-25][-8:]]
+        older_summary = "\n[이전 대화 핵심 요약]\n" + "\n".join(older_pts) + "\n"
+
+    need_market = (id_attr == "stock") or (id_attr == "jbg" and _is_stock_query(" ".join(m.get("text", "") for m in recent[-2:])))
+    if need_market:
+        extra_txt = " ".join(m.get("text", "") for m in recent[-5:])
+        market_ctx = _get_live_market_context(extra_txt)
+    else:
+        kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
+        market_ctx = f" [현재 시각: {kst_now}]"
+
     lines = [f"{m.get('nick', '익명')}: {m.get('text', '')}" for m in recent]
     reply = ""
     try:
@@ -101,10 +124,10 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             if not api_key:
                 return
             model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-20250514").strip() or "claude-sonnet-4-20250514"
-            prompt_txt = "\n".join(lines) + f"\n{nick_label}:"
+            prompt_txt = older_summary + "\n".join(lines) + f"\n{nick_label}:"
             req_body = json.dumps({
                 "model": model,
-                "max_tokens": 1200,
+                "max_tokens": out_tokens,
                 "system": sys_role + market_ctx,
                 "messages": [{"role": "user", "content": prompt_txt}],
             }).encode("utf-8")
@@ -114,7 +137,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 headers={"Content-Type": "application/json", "x-api-key": api_key, "anthropic-version": "2023-06-01"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urllib.request.urlopen(req, timeout=35) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             reply = data["content"][0]["text"].strip()
         elif provider == "openai":
@@ -122,14 +145,14 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             if not api_key:
                 return
             model = os.environ.get("OPENAI_MODEL", "gpt-4o").strip() or "gpt-4o"
-            msgs = [{"role": "system", "content": sys_role + market_ctx}]
+            msgs = [{"role": "system", "content": sys_role + market_ctx + older_summary}]
             for m in recent:
                 role = "assistant" if m.get("nick") == nick_label else "user"
                 content = m.get("text", "") if role == "assistant" else f"{m.get('nick', '익명')}: {m.get('text', '')}"
                 msgs.append({"role": role, "content": content})
-            req_body = json.dumps({"model": model, "messages": msgs, "max_tokens": 1200}).encode("utf-8")
+            req_body = json.dumps({"model": model, "messages": msgs, "max_tokens": out_tokens}).encode("utf-8")
             req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=req_body, headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}, method="POST")
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urllib.request.urlopen(req, timeout=35) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             reply = data["choices"][0]["message"]["content"].strip()
         else:
@@ -137,8 +160,11 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             if not api_key:
                 return
             model = os.environ.get("GEMINI_MODEL", "gemini-2.5-pro").strip() or "gemini-2.5-pro"
-            prompt = sys_role + market_ctx + "\n\n" + "\n".join(lines) + f"\n{nick_label}:"
-            req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+            prompt = sys_role + market_ctx + older_summary + "\n\n" + "\n".join(lines) + f"\n{nick_label}:"
+            req_body = json.dumps({
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"maxOutputTokens": out_tokens},
+            }).encode("utf-8")
             data = None
             used_model = model
             for m_name in [model, "gemini-flash-latest", "gemma-4-31b-it", "gemma-4-26b-a4b-it"]:
@@ -163,10 +189,10 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             with lock_obj:
                 global _stock_chat_next_id, _jbg_chat_next_id
                 if id_attr == "jbg":
-                    msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply[:1800], "time": kst_time})
+                    msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
                     _jbg_chat_next_id += 1
                 else:
-                    msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:1800], "time": kst_time})
+                    msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
                     _stock_chat_next_id += 1
                 _save_chat_store()
     except Exception:
