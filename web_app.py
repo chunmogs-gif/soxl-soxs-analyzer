@@ -520,6 +520,108 @@ def _ask_chatgpt_async(history_snapshot):
             _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": f"ChatGPT 응답 오류: {exc}", "time": kst_time})
             _chat_next_id += 1
 
+STORY_PAGE_HTML = """<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>✨ 흩날리는 빛과 그림자 — 스토리 시놉시스 프로토타입</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;transition:background 0.8s ease}
+  .card{max-width:500px;width:100%;background:rgba(30,41,59,0.92);border:1px solid #334155;border-radius:20px;padding:26px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.4)}
+  .badge{display:inline-block;background:#334155;color:#cbd5e1;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;margin-bottom:14px}
+  h1{font-size:22px;color:#fff;margin-bottom:10px}
+  .scene{height:170px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:16px 0;font-size:56px;transition:all 0.6s ease;position:relative;overflow:hidden}
+  .dialogue{background:#0f172a;border-left:4px solid #38bdf8;border-radius:10px;padding:14px 16px;text-align:left;font-size:14.5px;line-height:1.6;color:#f1f5f9;margin-bottom:18px}
+  .dialogue .speaker{font-size:12px;color:#38bdf8;font-weight:700;margin-bottom:4px}
+  .btn{width:100%;background:#0284c7;color:#fff;border:none;border-radius:12px;padding:14px;font-size:15.5px;font-weight:700;cursor:pointer;transition:transform .15s}
+  .btn:active{transform:scale(0.97)}
+  .dots{display:flex;justify-content:center;gap:8px;margin-top:16px}
+  .dot{width:10px;height:10px;border-radius:50%;background:#334155}
+  .dot.on{background:#38bdf8}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="badge" id="chBadge">챕터 1 / 4</div>
+  <h1 id="chTitle">어두운 내 방</h1>
+  <div class="scene" id="sceneBox" style="background:linear-gradient(135deg,#1e293b,#0f172a)">🪟</div>
+  <div class="dialogue">
+    <div class="speaker" id="spk">✨ 작은 요정</div>
+    <div id="dlg">"봐, 햇빛 들어오니까 먼지도 꽤 반짝거리잖아?"</div>
+  </div>
+  <button class="btn" id="actBtn">🪟 창문 열기</button>
+  <div class="dots" id="dots"></div>
+</div>
+<script>
+const CHAPTERS = [
+  {
+    badge: "챕터 1 / 4 · 시작",
+    title: "어두운 내 방",
+    ico: "🪟✨",
+    bg: "linear-gradient(135deg,#1e293b,#334155)",
+    bodyBg: "#0f172a",
+    spk: "✨ 작은 요정",
+    dlg: "먼지 뽀얗던 창가에 햇살이 스며든다. \"봐, 햇빛 들어오니까 먼지도 꽤 반짝거리잖아?\"",
+    btn: "🪟 창문 열고 다음으로"
+  },
+  {
+    badge: "챕터 2 / 4 · 자기 돌봄",
+    title: "식탁 위의 온기",
+    ico: "🍵💛",
+    bg: "linear-gradient(135deg,#78350f,#b45309)",
+    bodyBg: "#1c1917",
+    spk: "✨ 작은 요정",
+    dlg: "메마른 컵과 국그릇에서 따뜻한 김이 피어오른다. \"차갑게 식어있던 네 안쪽부터 녹여주는 거야. 오늘 하루도 수고 많았어.\"",
+    btn: "🍵 따뜻한 물 마시기"
+  },
+  {
+    badge: "챕터 3 / 4 · 연결",
+    title: "현관 밖, 친구들의 영지",
+    ico: "🚪🌟",
+    bg: "linear-gradient(135deg,#065f46,#0284c7)",
+    bodyBg: "#0c4a6e",
+    spk: "✨ 작은 요정",
+    dlg: "문을 열자 별처럼 이어진 파스텔톤 이웃 영지가 펼쳐진다. \"세상이 무서웠는데... 문 밖엔 네가 있었네.\"",
+    btn: "🚪 현관 밖으로 나가기"
+  },
+  {
+    badge: "엔딩 4 / 4 · 화해",
+    title: "그림자 안아주기",
+    ico: "🫂🌌",
+    bg: "linear-gradient(135deg,#4c1d95,#ec4899)",
+    bodyBg: "#1e1b4b",
+    spk: "✨ 작은 요정",
+    dlg: "검은 번아웃 그림자를 칼로 베는 대신 꼬옥 안아주자 잔잔한 별빛으로 풀린다. \"애썼어. 도망치지 않고 끝까지 버텨줘서 고마워.\"",
+    btn: "🔄 처음부터 다시 보기"
+  }
+];
+let idx = 0;
+function render() {
+  const c = CHAPTERS[idx];
+  document.getElementById('chBadge').textContent = c.badge;
+  document.getElementById('chTitle').textContent = c.title;
+  const sb = document.getElementById('sceneBox');
+  sb.textContent = c.ico;
+  sb.style.background = c.bg;
+  document.body.style.background = c.bodyBg;
+  document.getElementById('spk').textContent = c.spk;
+  document.getElementById('dlg').textContent = c.dlg;
+  document.getElementById('actBtn').textContent = c.btn;
+  const dots = document.getElementById('dots');
+  dots.innerHTML = CHAPTERS.map((_, i) => '<div class="dot' + (i === idx ? ' on' : '') + '"></div>').join('');
+}
+document.getElementById('actBtn').onclick = () => {
+  idx = (idx + 1) % CHAPTERS.length;
+  render();
+};
+render();
+</script>
+</body>
+</html>
+"""
+
 SUNBONG_PAGE_HTML = """<!doctype html>
 <html lang="ko">
 <head>
@@ -1267,6 +1369,16 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             krw_rate = fx_list[0]["Price"] if (fx_list and fx_list[0].get("Ok") and fx_list[0].get("Price", 0) > 0) else 1315.0
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
             self._send_json({"ok": True, "updatedAt": kst, "krwRate": krw_rate, "items": items})
+            return
+
+        if self.path.startswith("/story"):
+            data = STORY_PAGE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if self.path.startswith("/sunbong"):
