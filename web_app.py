@@ -35,7 +35,28 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
     try:
         import urllib.request
         import urllib.error
-        if provider == "openai":
+        if provider == "anthropic":
+            api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+            if not api_key:
+                return
+            model = os.environ.get("ANTHROPIC_MODEL", "claude-3-5-haiku-latest").strip() or "claude-3-5-haiku-latest"
+            prompt_txt = "\n".join(lines) + f"\n{nick_label}:"
+            req_body = json.dumps({
+                "model": model,
+                "max_tokens": 500,
+                "system": sys_role + market_ctx,
+                "messages": [{"role": "user", "content": prompt_txt}],
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.anthropic.com/v1/messages",
+                data=req_body,
+                headers={"Content-Type": "application/json", "x-api-key": api_key, "anthropic-version": "2023-06-01"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            reply = data["content"][0]["text"].strip()
+        elif provider == "openai":
             api_key = os.environ.get("OPENAI_API_KEY", "").strip()
             if not api_key:
                 return
@@ -1064,6 +1085,9 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                         threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
                     if os.environ.get("OPENAI_API_KEY", "").strip():
                         threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
+                    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+                        s_claude = "You are Claude, a thoughtful and helpful participant in the JBg Korean chat room. Reply concisely in Korean."
+                        threading.Thread(target=_call_ai_for_room, args=("anthropic", "Claude", s_claude, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
@@ -1097,6 +1121,9 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                         threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _stock_chat_lock, _stock_chat_messages, "stock"), daemon=True).start()
                     if os.environ.get("OPENAI_API_KEY", "").strip():
                         threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _stock_chat_lock, _stock_chat_messages, "stock"), daemon=True).start()
+                    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+                        s_claude = "You are Claude, a sharp US stock & risk analyst in a Korean stock discussion & verification room. Reply concisely in Korean."
+                        threading.Thread(target=_call_ai_for_room, args=("anthropic", "Claude", s_claude, snapshot, _stock_chat_lock, _stock_chat_messages, "stock"), daemon=True).start()
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
