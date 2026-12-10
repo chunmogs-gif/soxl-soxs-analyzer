@@ -101,6 +101,26 @@ def _web_search_context(query):
         kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
         q = urllib.parse.quote(q_clean[:100])
         lines = []
+        # 0) Tavily Search API (if TAVILY_API_KEY is set)
+        tav_key = os.environ.get("TAVILY_API_KEY", "").strip()
+        if tav_key:
+            try:
+                t_body = json.dumps({
+                    "api_key": tav_key,
+                    "query": q_clean[:200],
+                    "search_depth": "basic",
+                    "include_answer": True,
+                    "max_results": 4,
+                }).encode("utf-8")
+                t_req = urllib.request.Request("https://api.tavily.com/search", data=t_body, headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(t_req, timeout=8) as resp:
+                    t_data = json.loads(resp.read().decode("utf-8"))
+                if t_data.get("answer"):
+                    lines.append(f"- [요약] {t_data['answer'][:300]}")
+                for item in (t_data.get("results") or [])[:4]:
+                    lines.append(f"- {item.get('title', '')} | {item.get('url', '')} | {item.get('content', '')[:220]}")
+            except Exception:
+                pass
         # 1) Naver Search (reliable for Korean queries)
         try:
             n_url = f"https://search.naver.com/search.naver?where=web&query={q}"
@@ -224,8 +244,6 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"maxOutputTokens": out_tokens},
             }
-            if not need_market:
-                gem_payload["tools"] = [{"google_search": {}}]
             req_body = json.dumps(gem_payload).encode("utf-8")
             data = None
             used_model = model
