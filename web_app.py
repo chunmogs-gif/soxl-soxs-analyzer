@@ -140,12 +140,14 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             prompt = sys_role + market_ctx + "\n\n" + "\n".join(lines) + f"\n{nick_label}:"
             req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
             data = None
+            used_model = model
             for m_name in [model, "gemini-flash-latest", "gemma-4-31b-it", "gemma-4-26b-a4b-it"]:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
                 req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
                 try:
                     with urllib.request.urlopen(req, timeout=25) as resp:
                         data = json.loads(resp.read().decode("utf-8"))
+                    used_model = m_name
                     break
                 except urllib.error.HTTPError as he:
                     if he.code not in (404, 429, 500, 503):
@@ -154,6 +156,8 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                     pass
             if data:
                 reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if used_model != model and reply:
+                    reply += f"\n(응답 모델: {used_model})"
         if reply:
             kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
             with lock_obj:
@@ -174,21 +178,21 @@ def _get_live_market_context(extra_text=""):
     try:
         import re
         import analyzer_engine
-        tickers = ["SOXL", "SOXS", "QQQ", "SOXX", "KRW=X"]
+        tickers = ["SOXL", "SOXS", "SOXX", "QQQ", "NVDA", "^TNX", "^VIX", "KRW=X"]
         if extra_text:
             found = re.findall(r"\b[A-Z]{2,5}\b", extra_text.upper())
             for sym in found:
-                if sym not in tickers and sym not in ("KST", "USD", "KRW", "ETF", "API", "JBG", "SOS", "CEO", "FED", "FOMC"):
+                if sym not in tickers and sym not in ("KST", "USD", "KRW", "ETF", "API", "JBG", "SOS", "CEO", "FED", "FOMC", "VIX", "TNX"):
                     tickers.append(sym)
-                if len(tickers) >= 8:
+                if len(tickers) >= 10:
                     break
         items = analyzer_engine.fetch_5m_watch(tickers)
         parts = []
         for it in items:
             if it.get("Ok"):
-                parts.append(f"{it['Symbol']}: ${it['Price']:.2f} ({it.get('ChangePct', 0):+.2f}%)")
+                parts.append(f"{it['Symbol']}: {it['Price']:.2f} ({it.get('ChangePct', 0):+.2f}%)")
         if parts:
-            ctx += " [실시간 시세: " + ", ".join(parts) + "]"
+            ctx += f" [실시간/지연 시세(출처: Yahoo Finance, 조회: {kst_now}): " + ", ".join(parts) + "]"
     except Exception:
         pass
     return ctx
@@ -1152,10 +1156,12 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 low = text.lower()
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
                     jbg_rules = (
-                        "Understand user intent and prior context without repeating questions. "
-                        "Keep simple questions concise, and analyze complex questions step-by-step with clear reasoning. "
-                        "For SOXL/SOXS, semiconductors, Nasdaq, rates, FX, and volatility, clearly separate [사실], [추정], and [전망] without unfounded certainty. "
-                        "Write naturally in Korean without robotic filler."
+                        "Act as a professional market analyst. Understand short questions using prior context. "
+                        "For SOXL/SOXS, analyze SOXX, QQQ, NVDA, US 10Y yield (^TNX), VIX (^VIX), and USD/KRW (KRW=X) together. "
+                        "Always cover both bull and bear scenarios with probabilities/evidence, revise prior views if counter-evidence appears, "
+                        "and give concrete rationale + risks for entry/add/trim/stop-loss. "
+                        "Cite data timestamp/source and NEVER fabricate missing prices. "
+                        "Separate [사실]/[추정]/[전망], and end with [핵심 판단 & 판단 변경 조건]. Write naturally in Korean."
                     )
                     s_gpt = f"You are ChatGPT in the JBG room. {jbg_rules}"
                     s_gem = f"You are Gemini in the JBG room. {jbg_rules}"
