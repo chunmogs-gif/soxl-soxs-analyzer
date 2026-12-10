@@ -33,9 +33,9 @@ CHAT_STORE_PATH = ROOT_DIR / "output" / "chat_history.json"
 def _save_chat_store():
     try:
         payload = {
-            "chat": _chat_messages[-200:],
-            "stock": _stock_chat_messages[-200:],
-            "jbg": _jbg_chat_messages[-200:],
+            "chat": _chat_messages,
+            "stock": _stock_chat_messages,
+            "jbg": _jbg_chat_messages,
         }
         raw_json = json.dumps(payload, ensure_ascii=False)
         CHAT_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -71,15 +71,15 @@ def _load_chat_store():
             data = json.loads(CHAT_STORE_PATH.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             if isinstance(data.get("chat"), list):
-                _chat_messages.extend(data["chat"][-200:])
+                _chat_messages.extend(data["chat"])
                 if _chat_messages:
                     _chat_next_id = max(m.get("id", 0) for m in _chat_messages) + 1
             if isinstance(data.get("stock"), list):
-                _stock_chat_messages.extend(data["stock"][-200:])
+                _stock_chat_messages.extend(data["stock"])
                 if _stock_chat_messages:
                     _stock_chat_next_id = max(m.get("id", 0) for m in _stock_chat_messages) + 1
             if isinstance(data.get("jbg"), list):
-                _jbg_chat_messages.extend(data["jbg"][-200:])
+                _jbg_chat_messages.extend(data["jbg"])
                 if _jbg_chat_messages:
                     _jbg_chat_next_id = max(m.get("id", 0) for m in _jbg_chat_messages) + 1
     except Exception:
@@ -162,8 +162,6 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 else:
                     msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:500], "time": kst_time})
                     _stock_chat_next_id += 1
-                if len(msg_list) > 200:
-                    del msg_list[:-200]
                 _save_chat_store()
     except Exception:
         pass
@@ -1132,8 +1130,6 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     msg = {"id": _jbg_chat_next_id, "nick": nick, "text": text, "time": kst_time}
                     _jbg_chat_next_id += 1
                     _jbg_chat_messages.append(msg)
-                    if len(_jbg_chat_messages) > 200:
-                        del _jbg_chat_messages[:-200]
                     snapshot = list(_jbg_chat_messages)
                 low = text.lower()
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
@@ -1168,8 +1164,6 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     msg = {"id": _stock_chat_next_id, "nick": nick, "text": text, "time": kst_time}
                     _stock_chat_next_id += 1
                     _stock_chat_messages.append(msg)
-                    if len(_stock_chat_messages) > 200:
-                        del _stock_chat_messages[:-200]
                     snapshot = list(_stock_chat_messages)
                 low = text.lower()
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
