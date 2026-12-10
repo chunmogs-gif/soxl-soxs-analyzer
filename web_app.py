@@ -20,6 +20,65 @@ _chat_lock = threading.Lock()
 _chat_messages = []
 _chat_next_id = 1
 
+_stock_chat_lock = threading.Lock()
+_stock_chat_messages = []
+_stock_chat_next_id = 1
+
+def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr):
+    market_ctx = _get_live_market_context()
+    lines = [f"{m.get('nick', '익명')}: {m.get('text', '')}" for m in history_snapshot[-10:]]
+    reply = ""
+    try:
+        import urllib.request
+        import urllib.error
+        if provider == "openai":
+            api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+            if not api_key:
+                return
+            model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+            msgs = [{"role": "system", "content": sys_role + market_ctx}]
+            for m in history_snapshot[-10:]:
+                role = "assistant" if m.get("nick") == nick_label else "user"
+                content = m.get("text", "") if role == "assistant" else f"{m.get('nick', '익명')}: {m.get('text', '')}"
+                msgs.append({"role": role, "content": content})
+            req_body = json.dumps({"model": model, "messages": msgs, "max_tokens": 500}).encode("utf-8")
+            req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=req_body, headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}, method="POST")
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            reply = data["choices"][0]["message"]["content"].strip()
+        else:
+            api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+            if not api_key:
+                return
+            model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
+            prompt = sys_role + market_ctx + "\n\n" + "\n".join(lines) + f"\n{nick_label}:"
+            req_body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+            data = None
+            for m_name in [model, "gemini-flash-latest", "gemma-4-31b-it", "gemma-4-26b-a4b-it"]:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
+                req = urllib.request.Request(url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
+                try:
+                    with urllib.request.urlopen(req, timeout=25) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                    break
+                except urllib.error.HTTPError as he:
+                    if he.code not in (404, 429, 500, 503):
+                        return
+                except Exception:
+                    pass
+            if data:
+                reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        if reply:
+            kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+            with lock_obj:
+                global _stock_chat_next_id
+                msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:500], "time": kst_time})
+                _stock_chat_next_id += 1
+                if len(msg_list) > 200:
+                    del msg_list[:-200]
+    except Exception:
+        pass
+
 def _get_live_market_context():
     try:
         import analyzer_engine
@@ -837,6 +896,29 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+        if self.path == "/stock-chat":
+            html = CHAT_PAGE_HTML.replace("💬 오픈 채팅방", "📈 주식 토론·검증방").replace("'/api/chat'", "'/api/stock-chat'").replace("'/api/chat?since='", "'/api/stock-chat?since='")
+            data = html.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if self.path.startswith("/api/stock-chat"):
+            import urllib.parse
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                since = int((qs.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            with _stock_chat_lock:
+                msgs = [m for m in _stock_chat_messages if m["id"] > since]
+            self._send_json({"ok": True, "messages": msgs})
+            return
+
         if self.path == "/chat":
             data = CHAT_PAGE_HTML.encode("utf-8")
             self.send_response(200)
@@ -920,7 +1002,40 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        global _is_refreshing, _last_error, _chat_next_id
+        global _is_refreshing, _last_error, _chat_next_id, _stock_chat_next_id
+        if self.path == "/api/stock-chat":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(min(length, 8192)).decode("utf-8")
+                body = json.loads(raw)
+                nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
+                text = str(body.get("text", "")).strip()[:500]
+                if not text:
+                    self._send_json({"ok": False, "error": "empty"}, status=400)
+                    return
+                kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+                with _stock_chat_lock:
+                    msg = {"id": _stock_chat_next_id, "nick": nick, "text": text, "time": kst_time}
+                    _stock_chat_next_id += 1
+                    _stock_chat_messages.append(msg)
+                    if len(_stock_chat_messages) > 200:
+                        del _stock_chat_messages[:-200]
+                    snapshot = list(_stock_chat_messages)
+                low = text.lower()
+                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
+                    s_gpt = "You are ChatGPT, a sharp US stock & ETF analyst in a Korean stock discussion & verification room. Analyze tickers, verify risks/catalysts, and reply concisely in Korean."
+                    s_gem = "You are Gemini, a data-driven US stock & ETF strategist in a Korean stock discussion & verification room. Cross-check arguments, point out risks/opportunities, and reply concisely in Korean."
+                    s_mini = "You are 미니, an energetic junior stock researcher in a Korean stock discussion room. Summarize key numbers and react naturally in Korean."
+                    if os.environ.get("GEMINI_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _stock_chat_lock, _stock_chat_messages, "stock"), daemon=True).start()
+                        threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _stock_chat_lock, _stock_chat_messages, "stock"), daemon=True).start()
+                    if os.environ.get("OPENAI_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _stock_chat_lock, _stock_chat_messages, "stock"), daemon=True).start()
+                self._send_json({"ok": True, "message": msg})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
         if self.path == "/api/chat-auth":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
