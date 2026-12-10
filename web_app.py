@@ -577,6 +577,93 @@ def _ask_chatgpt_async(history_snapshot):
             _chat_messages.append({"id": _chat_next_id, "nick": "시스템", "text": f"ChatGPT 응답 오류: {exc}", "time": kst_time})
             _chat_next_id += 1
 
+SHORTS_PAGE_HTML = """<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>🎬 숏폼 플레이어 — 1988 가락시장에서 1999년까지</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#020617;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:12px}
+  .phone{width:100%;max-width:390px;aspect-ratio:9/16;background:#0f172a;border:2px solid #334155;border-radius:26px;overflow:hidden;position:relative;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 24px 60px rgba(0,0,0,0.65)}
+  .bg-anim{position:absolute;inset:0;transition:background 0.8s ease;z-index:0}
+  .top-bar{position:relative;z-index:2;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+  .prog{position:absolute;top:0;left:0;right:0;display:flex;gap:4px;padding:8px 10px;z-index:3}
+  .prog div{flex:1;height:3px;background:rgba(255,255,255,0.25);border-radius:2px;overflow:hidden}
+  .prog div.on{background:#38bdf8}
+  .pill{background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.2);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700}
+  .center-art{position:relative;z-index:2;text-align:center;padding:0 20px}
+  .emoji{font-size:78px;margin-bottom:14px;filter:drop-shadow(0 8px 18px rgba(0,0,0,0.5))}
+  .ep-title{font-size:20px;font-weight:800;text-shadow:0 2px 10px rgba(0,0,0,0.7);margin-bottom:8px}
+  .sub-box{position:relative;z-index:2;background:linear-gradient(transparent,rgba(2,6,23,0.92) 30%);padding:36px 20px 22px;text-align:center}
+  .sub-text{font-size:17px;font-weight:700;line-height:1.55;color:#fef08a;text-shadow:0 2px 8px rgba(0,0,0,0.9);margin-bottom:16px;min-height:80px}
+  .ctrl{display:flex;gap:8px;justify-content:center}
+  .btn{background:#0284c7;color:#fff;border:none;border-radius:12px;padding:11px 18px;font-size:14px;font-weight:700;cursor:pointer}
+  .btn.sec{background:rgba(255,255,255,0.16)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="bg-anim" id="bg"></div>
+  <div class="prog" id="prog"></div>
+  <div class="top-bar">
+    <span class="pill" id="tag">EP.1</span>
+    <button class="pill" id="playBtn" style="color:#fff;cursor:pointer">▶ 재생</button>
+  </div>
+  <div class="center-art">
+    <div class="emoji" id="ico">🚌🌧️</div>
+    <div class="ep-title" id="title">1988, 버스터미널의 이별</div>
+  </div>
+  <div class="sub-box">
+    <div class="sub-text" id="sub">"손에 쥔 건 단돈 몇만 원. 하지만 돌아갈 곳은 없었다."</div>
+    <div class="ctrl">
+      <button class="btn sec" id="prevBtn">◀ 이전</button>
+      <button class="btn" id="nextBtn">다음 장면 ▶</button>
+    </div>
+  </div>
+</div>
+<script>
+const SCENES = [
+  { tag: "훅 · 1988년", ico: "🚌🌧️", title: "버스터미널의 이별", bg: "linear-gradient(160deg,#1e293b,#0f172a)", sub: "손에 쥔 건 단돈 몇만 원. 차가운 빗속 버스터미널에서, 그는 이를 악물었다." },
+  { tag: "각성 · 가락시장", ico: "🥬🌅", title: "새벽 3시, 가락시장", bg: "linear-gradient(160deg,#78350f,#451a03)", sub: "남들이 잠든 새벽 3시, 리어카를 끌며 배운 건 장사가 아니라 신뢰였다." },
+  { tag: "도약 · 1990~1999", ico: "📈🏢", title: "불가능을 뚫은 10년", bg: "linear-gradient(160deg,#065f46,#0c4a6e)", sub: "작은 점포 하나가 전국을 잇는 유통망이 되기까지, 단 하루도 멈추지 않았다." },
+  { tag: "엔딩 · 1999년 회고", ico: "🥂✨", title: "그때의 나에게", bg: "linear-gradient(160deg,#4c1d95,#831843)", sub: "돌아보면 가장 추웠던 그 새벽이, 오늘의 나를 만든 가장 뜨거운 시작이었다." }
+];
+let idx = 0, playing = false, aud = null;
+function render() {
+  const s = SCENES[idx];
+  document.getElementById('tag').textContent = s.tag;
+  document.getElementById('ico').textContent = s.ico;
+  document.getElementById('title').textContent = s.title;
+  document.getElementById('sub').textContent = s.sub;
+  document.getElementById('bg').style.background = s.bg;
+  document.getElementById('prog').innerHTML = SCENES.map((_,i) => '<div class="'+(i<=idx?'on':'')+'"></div>').join('');
+}
+function playScene() {
+  if (aud) { aud.pause(); aud = null; }
+  if (!playing) return;
+  aud = new Audio('/api/tts?text=' + encodeURIComponent(SCENES[idx].sub));
+  aud.onended = () => {
+    if (playing && idx < SCENES.length - 1) { idx++; render(); playScene(); }
+    else { playing = false; document.getElementById('playBtn').textContent = '▶ 다시 재생'; }
+  };
+  aud.play().catch(() => {});
+}
+document.getElementById('playBtn').onclick = () => {
+  playing = !playing;
+  document.getElementById('playBtn').textContent = playing ? '⏸ 정지' : '▶ 재생';
+  if (playing) playScene();
+  else if (aud) { aud.pause(); aud = null; }
+};
+document.getElementById('prevBtn').onclick = () => { idx = (idx - 1 + SCENES.length) % SCENES.length; render(); if (playing) playScene(); };
+document.getElementById('nextBtn').onclick = () => { idx = (idx + 1) % SCENES.length; render(); if (playing) playScene(); };
+render();
+</script>
+</body>
+</html>
+"""
+
 STORY_PAGE_HTML = """<!doctype html>
 <html lang="ko">
 <head>
@@ -1516,6 +1603,16 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             else:
                 self.send_response(404)
                 self.end_headers()
+            return
+
+        if self.path.startswith("/shorts"):
+            data = SHORTS_PAGE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if self.path.startswith("/story"):
