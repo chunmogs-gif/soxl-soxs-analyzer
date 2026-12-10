@@ -24,6 +24,10 @@ _stock_chat_lock = threading.Lock()
 _stock_chat_messages = []
 _stock_chat_next_id = 1
 
+_jbg_chat_lock = threading.Lock()
+_jbg_chat_messages = []
+_jbg_chat_next_id = 1
+
 def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr):
     market_ctx = _get_live_market_context()
     lines = [f"{m.get('nick', '익명')}: {m.get('text', '')}" for m in history_snapshot[-10:]]
@@ -71,9 +75,13 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
         if reply:
             kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
             with lock_obj:
-                global _stock_chat_next_id
-                msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:500], "time": kst_time})
-                _stock_chat_next_id += 1
+                global _stock_chat_next_id, _jbg_chat_next_id
+                if id_attr == "jbg":
+                    msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply[:500], "time": kst_time})
+                    _jbg_chat_next_id += 1
+                else:
+                    msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:500], "time": kst_time})
+                    _stock_chat_next_id += 1
                 if len(msg_list) > 200:
                     del msg_list[:-200]
     except Exception:
@@ -898,6 +906,29 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+        if self.path == "/jbg":
+            html = CHAT_PAGE_HTML.replace("💬 오픈 채팅방", "💬 JBg 방").replace("'/api/chat'", "'/api/jbg-chat'").replace("'/api/chat?since='", "'/api/jbg-chat?since='")
+            data = html.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if self.path.startswith("/api/jbg-chat"):
+            import urllib.parse
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                since = int((qs.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            with _jbg_chat_lock:
+                msgs = [m for m in _jbg_chat_messages if m["id"] > since]
+            self._send_json({"ok": True, "messages": msgs})
+            return
+
         if self.path == "/stock-chat":
             html = CHAT_PAGE_HTML.replace("💬 오픈 채팅방", "📈 주식 토론·검증방").replace("'/api/chat'", "'/api/stock-chat'").replace("'/api/chat?since='", "'/api/stock-chat?since='")
             data = html.encode("utf-8")
@@ -1004,7 +1035,40 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        global _is_refreshing, _last_error, _chat_next_id, _stock_chat_next_id
+        global _is_refreshing, _last_error, _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id
+        if self.path == "/api/jbg-chat":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(min(length, 8192)).decode("utf-8")
+                body = json.loads(raw)
+                nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
+                text = str(body.get("text", "")).strip()[:500]
+                if not text:
+                    self._send_json({"ok": False, "error": "empty"}, status=400)
+                    return
+                kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+                with _jbg_chat_lock:
+                    msg = {"id": _jbg_chat_next_id, "nick": nick, "text": text, "time": kst_time}
+                    _jbg_chat_next_id += 1
+                    _jbg_chat_messages.append(msg)
+                    if len(_jbg_chat_messages) > 200:
+                        del _jbg_chat_messages[:-200]
+                    snapshot = list(_jbg_chat_messages)
+                low = text.lower()
+                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
+                    s_gpt = "You are ChatGPT, a friendly and helpful participant in the JBg Korean chat room. Reply concisely in Korean."
+                    s_gem = "You are Gemini, a friendly and helpful participant in the JBg Korean chat room. Reply concisely in Korean."
+                    s_mini = "You are 미니, the cute energetic youngest sibling AI in the JBg Korean chat room. Reply concisely in Korean."
+                    if os.environ.get("GEMINI_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
+                        threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
+                    if os.environ.get("OPENAI_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
+                self._send_json({"ok": True, "message": msg})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
         if self.path == "/api/stock-chat":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
