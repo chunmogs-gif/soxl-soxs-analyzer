@@ -36,6 +36,10 @@ _baseball_chat_lock = threading.Lock()
 _baseball_chat_messages = []
 _baseball_chat_next_id = 1
 
+_basketball_chat_lock = threading.Lock()
+_basketball_chat_messages = []
+_basketball_chat_next_id = 1
+
 CHAT_STORE_PATH = ROOT_DIR / "output" / "chat_history.json"
 
 def _save_chat_store():
@@ -46,6 +50,7 @@ def _save_chat_store():
             "jbg": _jbg_chat_messages,
             "novel": _novel_chat_messages,
             "baseball": _baseball_chat_messages,
+            "basketball": _basketball_chat_messages,
         }
         raw_json = json.dumps(payload, ensure_ascii=False)
         CHAT_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -65,7 +70,7 @@ def _save_chat_store():
         pass
 
 def _load_chat_store():
-    global _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id, _baseball_chat_next_id
+    global _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id, _baseball_chat_next_id, _basketball_chat_next_id
     try:
         data = None
         up_url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/")
@@ -100,6 +105,10 @@ def _load_chat_store():
                 _baseball_chat_messages.extend(data["baseball"])
                 if _baseball_chat_messages:
                     _baseball_chat_next_id = max(m.get("id", 0) for m in _baseball_chat_messages) + 1
+            if isinstance(data.get("basketball"), list):
+                _basketball_chat_messages.extend(data["basketball"])
+                if _basketball_chat_messages:
+                    _basketball_chat_next_id = max(m.get("id", 0) for m in _basketball_chat_messages) + 1
     except Exception:
         pass
 
@@ -287,7 +296,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
         if reply:
             kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
             with lock_obj:
-                global _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id, _baseball_chat_next_id
+                global _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id, _baseball_chat_next_id, _basketball_chat_next_id
                 if id_attr == "jbg":
                     msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
                     _jbg_chat_next_id += 1
@@ -297,6 +306,9 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 elif id_attr == "baseball":
                     msg_list.append({"id": _baseball_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
                     _baseball_chat_next_id += 1
+                elif id_attr == "basketball":
+                    msg_list.append({"id": _basketball_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
+                    _basketball_chat_next_id += 1
                 else:
                     msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
                     _stock_chat_next_id += 1
@@ -1021,6 +1033,7 @@ CHAT_PAGE_HTML = """<!doctype html>
       <a href="/jbg" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">JBG</a>
       <a href="/novel" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">소설</a>
       <a href="/baseball" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">야구</a>
+      <a href="/basketball" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">농구</a>
     </div>
   </div>
   <div class="nick-box">
@@ -1535,6 +1548,29 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+        if self.path == "/basketball":
+            html = CHAT_PAGE_HTML.replace("💬 오픈 채팅방", "🏀 농구 소설방").replace("'/api/chat'", "'/api/basketball-chat'").replace("'/api/chat?since='", "'/api/basketball-chat?since='")
+            data = html.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if self.path.startswith("/api/basketball-chat"):
+            import urllib.parse
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                since = int((qs.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            with _basketball_chat_lock:
+                msgs = [m for m in _basketball_chat_messages if m["id"] > since]
+            self._send_json({"ok": True, "messages": msgs})
+            return
+
         if self.path == "/baseball":
             html = CHAT_PAGE_HTML.replace("💬 오픈 채팅방", "⚾ 야구 소설방").replace("'/api/chat'", "'/api/baseball-chat'").replace("'/api/chat?since='", "'/api/baseball-chat?since='")
             data = html.encode("utf-8")
@@ -1710,7 +1746,42 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        global _is_refreshing, _last_error, _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id, _baseball_chat_next_id
+        global _is_refreshing, _last_error, _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id, _baseball_chat_next_id, _basketball_chat_next_id
+        if self.path == "/api/basketball-chat":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(min(length, 8192)).decode("utf-8")
+                body = json.loads(raw)
+                nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
+                text = str(body.get("text", "")).strip()[:500]
+                if not text:
+                    self._send_json({"ok": False, "error": "empty"}, status=400)
+                    return
+                kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+                with _basketball_chat_lock:
+                    msg = {"id": _basketball_chat_next_id, "nick": nick, "text": text, "time": kst_time}
+                    _basketball_chat_next_id += 1
+                    _basketball_chat_messages.append(msg)
+                    snapshot = list(_basketball_chat_messages)
+                    _save_chat_store()
+                low = text.lower()
+                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니") or low.startswith("@claude"):
+                    s_gpt = "You are ChatGPT, a basketball novel architect in a Korean collaborative basketball-story room. Craft tense court tactics, buzzer beaters, and team arcs in Korean."
+                    s_gem = "You are Gemini, a vivid sports-scene & dialogue writer in a Korean collaborative basketball-story room. Write fast-paced court action and locker-room moments in Korean."
+                    s_mini = "You are 미니, an energetic basketball-fan youngest co-writer in a Korean basketball novel room. Suggest fun team banter and dramatic plays in Korean."
+                    s_claude = "You are Claude, a literary sports-drama editor in a Korean collaborative basketball-story room. Deepen player psychology, rivalry, and emotional payoffs in Korean."
+                    if os.environ.get("GEMINI_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _basketball_chat_lock, _basketball_chat_messages, "basketball"), daemon=True).start()
+                        threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _basketball_chat_lock, _basketball_chat_messages, "basketball"), daemon=True).start()
+                    if os.environ.get("OPENAI_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _basketball_chat_lock, _basketball_chat_messages, "basketball"), daemon=True).start()
+                    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("anthropic", "Claude", s_claude, snapshot, _basketball_chat_lock, _basketball_chat_messages, "basketball"), daemon=True).start()
+                self._send_json({"ok": True, "message": msg})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
         if self.path == "/api/baseball-chat":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
