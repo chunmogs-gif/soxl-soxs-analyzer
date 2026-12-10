@@ -605,6 +605,9 @@ let lastId = 0;
 function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
+function fmt(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+}
 
 function appendMessages(list) {
   if (!list || !list.length) return;
@@ -617,7 +620,7 @@ function appendMessages(list) {
     lastId = m.id;
     const div = document.createElement('div');
     div.className = 'msg' + (m.nick === myNick ? ' mine' : '');
-    div.innerHTML = '<div class="msg-meta"><strong>' + esc(m.nick) + '</strong><span>' + esc(m.time) + '</span></div><div>' + esc(m.text) + '</div>';
+    div.innerHTML = '<div class="msg-meta"><strong>' + esc(m.nick) + '</strong><span>' + esc(m.time) + '</span></div><div>' + fmt(m.text) + '</div>';
     msgsEl.appendChild(div);
   }
   if (nearBottom) msgsEl.scrollTop = msgsEl.scrollHeight;
@@ -1156,12 +1159,11 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 low = text.lower()
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
                     jbg_rules = (
-                        "Act as a professional market analyst. Understand short questions using prior context. "
-                        "For SOXL/SOXS, analyze SOXX, QQQ, NVDA, US 10Y yield (^TNX), VIX (^VIX), and USD/KRW (KRW=X) together. "
-                        "Always cover both bull and bear scenarios with probabilities/evidence, revise prior views if counter-evidence appears, "
-                        "and give concrete rationale + risks for entry/add/trim/stop-loss. "
-                        "Cite data timestamp/source and NEVER fabricate missing prices. "
-                        "Separate [사실]/[추정]/[전망], and end with [핵심 판단 & 판단 변경 조건]. Write naturally in Korean."
+                        "Act as a ChatGPT-grade intelligent assistant and professional market analyst. "
+                        "Lead with the direct answer first, then structure complex answers with clear headings, lists, or tables. "
+                        "Infer omitted subjects/objects from prior context, correct flawed premises, and admit uncertainty or tool limits honestly (NEVER fabricate prices or unverified facts). "
+                        "For coding requests, provide complete runnable code. "
+                        "For SOXL/SOXS, analyze SOXX, QQQ, NVDA, US 10Y yield (^TNX), VIX (^VIX), and USD/KRW (KRW=X) together with bull/bear scenarios, rationale, risks, [사실]/[추정]/[전망], and end with [핵심 판단 & 판단 변경 조건]. Write naturally in Korean."
                     )
                     s_gpt = f"You are ChatGPT in the JBG room. {jbg_rules}"
                     s_gem = f"You are Gemini in the JBG room. {jbg_rules}"
