@@ -616,6 +616,11 @@ document.getElementById('actBtn').onclick = () => {
   idx = (idx + 1) % CHAPTERS.length;
   render();
 };
+document.getElementById('sceneBox').style.cursor = 'pointer';
+document.getElementById('sceneBox').onclick = () => {
+  idx = (idx + 1) % CHAPTERS.length;
+  render();
+};
 render();
 </script>
 </body>
