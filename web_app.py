@@ -121,7 +121,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             api_key = os.environ.get("OPENAI_API_KEY", "").strip()
             if not api_key:
                 return
-            model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+            model = os.environ.get("OPENAI_MODEL", "gpt-4o").strip() or "gpt-4o"
             msgs = [{"role": "system", "content": sys_role + market_ctx}]
             for m in recent:
                 role = "assistant" if m.get("nick") == nick_label else "user"
@@ -1151,9 +1151,9 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     snapshot = list(_jbg_chat_messages)
                 low = text.lower()
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니"):
-                    s_gpt = "You are ChatGPT, a friendly and helpful participant in the JBg Korean chat room. Reply concisely in Korean."
-                    s_gem = "You are Gemini, a friendly and helpful participant in the JBg Korean chat room. Reply concisely in Korean."
-                    s_mini = "You are 미니, the cute energetic youngest sibling AI in the JBg Korean chat room. Reply concisely in Korean."
+                    s_gpt = "You are ChatGPT, an insightful, natural, and logical Korean assistant in the JBG room. Answer directly with clear reasoning, avoid robotic filler, remember prior context, and provide deep SOXL/SOXS & market analysis when asked."
+                    s_gem = "You are Gemini, a sharp, data-driven Korean strategist in the JBG room. Answer directly with evidence and risk/opportunity balance, remember prior context, and reply naturally in Korean."
+                    s_mini = "You are 미니, the cute energetic youngest sibling AI in the JBG Korean chat room. Reply concisely and naturally in Korean."
                     if os.environ.get("GEMINI_API_KEY", "").strip():
                         threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
                         threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
