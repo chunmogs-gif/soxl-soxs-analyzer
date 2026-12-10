@@ -100,20 +100,34 @@ def _web_search_context(query):
         import re as _re
         kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
         q = urllib.parse.quote(q_clean[:100])
-        url = f"https://html.duckduckgo.com/html/?q={q}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            html_txt = resp.read().decode("utf-8", errors="replace")
-        titles = _re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html_txt, _re.S)
-        snippets = _re.findall(r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', html_txt, _re.S)
         lines = []
-        for idx, (href, raw_t) in enumerate(titles[:4]):
-            t = _re.sub(r"<[^>]+>", "", raw_t).strip()
-            s = _re.sub(r"<[^>]+>", "", snippets[idx]).strip() if idx < len(snippets) else ""
-            if t:
-                lines.append(f"- {t} | {href} | {s[:160]}")
+        # 1) Naver Search (reliable for Korean queries)
+        try:
+            n_url = f"https://search.naver.com/search.naver?where=web&query={q}"
+            n_req = urllib.request.Request(n_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"})
+            with urllib.request.urlopen(n_req, timeout=5) as resp:
+                n_html = resp.read().decode("utf-8", errors="replace")
+            for raw_t in _re.findall(r'class="link_tit"[^>]*>(.*?)</a>', n_html, _re.S)[:4]:
+                t = _re.sub(r"<[^>]+>", "", raw_t).strip()
+                if t:
+                    lines.append(f"- [Naver] {t}")
+        except Exception:
+            pass
+        # 2) DuckDuckGo fallback
+        if not lines:
+            url = f"https://html.duckduckgo.com/html/?q={q}"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                html_txt = resp.read().decode("utf-8", errors="replace")
+            titles = _re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html_txt, _re.S)
+            snippets = _re.findall(r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', html_txt, _re.S)
+            for idx, (href, raw_t) in enumerate(titles[:4]):
+                t = _re.sub(r"<[^>]+>", "", raw_t).strip()
+                s = _re.sub(r"<[^>]+>", "", snippets[idx]).strip() if idx < len(snippets) else ""
+                if t:
+                    lines.append(f"- {t} | {href} | {s[:160]}")
         if lines:
-            return f"\n[실시간 웹 검색 결과 (출처: DuckDuckGo, 조회: {kst_now})]\n" + "\n".join(lines) + "\n"
+            return f"\n[실시간 웹 검색 결과 (조회: {kst_now})]\n" + "\n".join(lines) + "\n"
     except Exception:
         pass
     return ""
@@ -248,15 +262,21 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
         pass
 
 def _run_jbg_orchestrated(snapshot, s_gem, s_claude, s_gpt):
+    req_id = hex(int(time.time() * 1000))[2:]
+    print(f"[JBG][{req_id}] orchestration_start", flush=True)
     res = {"claude": "", "gemini": ""}
     def _run_c():
         if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+            print(f"[JBG][{req_id}] claude_call_start", flush=True)
             res["claude"] = _call_ai_for_room("anthropic", "Claude", s_claude, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg", return_only=True) or "[Claude 호출 실패]"
+            print(f"[JBG][{req_id}] claude_call_done len={len(res['claude'])}", flush=True)
         else:
             res["claude"] = "[Claude 미설정]"
     def _run_g():
         if os.environ.get("GEMINI_API_KEY", "").strip():
+            print(f"[JBG][{req_id}] gemini_call_start", flush=True)
             res["gemini"] = _call_ai_for_room("gemini", "Gemini", s_gem, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg", return_only=True) or "[Gemini 호출 실패]"
+            print(f"[JBG][{req_id}] gemini_call_done len={len(res['gemini'])}", flush=True)
         else:
             res["gemini"] = "[Gemini 미설정]"
     t_c = threading.Thread(target=_run_c, daemon=True)
@@ -273,7 +293,9 @@ def _run_jbg_orchestrated(snapshot, s_gem, s_claude, s_gpt):
         f"=== Claude 조사 결과 ===\n{res['claude'][:2500]}\n\n"
         f"=== Gemini 조사 결과 ===\n{res['gemini'][:2500]}"
     )
+    print(f"[JBG][{req_id}] gpt_final_call_start claude_len={len(res['claude'])} gemini_len={len(res['gemini'])}", flush=True)
     final_txt = _call_ai_for_room("openai", "ChatGPT", synth_prompt, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg", return_only=True)
+    print(f"[JBG][{req_id}] gpt_final_call_done len={len(final_txt or '')}", flush=True)
     kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
     if not final_txt:
         final_txt = "[ChatGPT 최종 보고 생성 실패] 잠시 후 다시 시도해 주세요."
