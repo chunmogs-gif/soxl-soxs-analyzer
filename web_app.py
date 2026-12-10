@@ -28,6 +28,10 @@ _jbg_chat_lock = threading.Lock()
 _jbg_chat_messages = []
 _jbg_chat_next_id = 1
 
+_novel_chat_lock = threading.Lock()
+_novel_chat_messages = []
+_novel_chat_next_id = 1
+
 CHAT_STORE_PATH = ROOT_DIR / "output" / "chat_history.json"
 
 def _save_chat_store():
@@ -36,6 +40,7 @@ def _save_chat_store():
             "chat": _chat_messages,
             "stock": _stock_chat_messages,
             "jbg": _jbg_chat_messages,
+            "novel": _novel_chat_messages,
         }
         raw_json = json.dumps(payload, ensure_ascii=False)
         CHAT_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -55,7 +60,7 @@ def _save_chat_store():
         pass
 
 def _load_chat_store():
-    global _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id
+    global _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id
     try:
         data = None
         up_url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/")
@@ -82,6 +87,10 @@ def _load_chat_store():
                 _jbg_chat_messages.extend(data["jbg"])
                 if _jbg_chat_messages:
                     _jbg_chat_next_id = max(m.get("id", 0) for m in _jbg_chat_messages) + 1
+            if isinstance(data.get("novel"), list):
+                _novel_chat_messages.extend(data["novel"])
+                if _novel_chat_messages:
+                    _novel_chat_next_id = max(m.get("id", 0) for m in _novel_chat_messages) + 1
     except Exception:
         pass
 
@@ -269,10 +278,13 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
         if reply:
             kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
             with lock_obj:
-                global _stock_chat_next_id, _jbg_chat_next_id
+                global _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id
                 if id_attr == "jbg":
                     msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
                     _jbg_chat_next_id += 1
+                elif id_attr == "novel":
+                    msg_list.append({"id": _novel_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
+                    _novel_chat_next_id += 1
                 else:
                     msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
                     _stock_chat_next_id += 1
@@ -789,6 +801,7 @@ CHAT_PAGE_HTML = """<!doctype html>
       <a href="/chat" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">일반</a>
       <a href="/stock-chat" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">주식</a>
       <a href="/jbg" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">JBG</a>
+      <a href="/novel" style="color:#94a3b8;text-decoration:none;background:#0f172a;padding:4px 8px;border-radius:6px;border:1px solid #334155">소설</a>
     </div>
   </div>
   <div class="nick-box">
@@ -1276,6 +1289,29 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+        if self.path == "/novel":
+            html = CHAT_PAGE_HTML.replace("💬 오픈 채팅방", "📖 소설 창작방").replace("'/api/chat'", "'/api/novel-chat'").replace("'/api/chat?since='", "'/api/novel-chat?since='")
+            data = html.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if self.path.startswith("/api/novel-chat"):
+            import urllib.parse
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                since = int((qs.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            with _novel_chat_lock:
+                msgs = [m for m in _novel_chat_messages if m["id"] > since]
+            self._send_json({"ok": True, "messages": msgs})
+            return
+
         if self.path == "/jbg":
             html = CHAT_PAGE_HTML.replace("💬 오픈 채팅방", "💬 JBg 방").replace("'/api/chat'", "'/api/jbg-chat'").replace("'/api/chat?since='", "'/api/jbg-chat?since='")
             data = html.encode("utf-8")
@@ -1405,7 +1441,42 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        global _is_refreshing, _last_error, _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id
+        global _is_refreshing, _last_error, _chat_next_id, _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id
+        if self.path == "/api/novel-chat":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(min(length, 8192)).decode("utf-8")
+                body = json.loads(raw)
+                nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
+                text = str(body.get("text", "")).strip()[:500]
+                if not text:
+                    self._send_json({"ok": False, "error": "empty"}, status=400)
+                    return
+                kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+                with _novel_chat_lock:
+                    msg = {"id": _novel_chat_next_id, "nick": nick, "text": text, "time": kst_time}
+                    _novel_chat_next_id += 1
+                    _novel_chat_messages.append(msg)
+                    snapshot = list(_novel_chat_messages)
+                    _save_chat_store()
+                low = text.lower()
+                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니") or low.startswith("@claude"):
+                    s_gpt = "You are ChatGPT, a master novelist & plot architect in a Korean collaborative novel-writing room. Develop vivid scenes, pacing, and character arcs in Korean."
+                    s_gem = "You are Gemini, a creative world-builder & dialogue writer in a Korean collaborative novel-writing room. Write immersive prose and twists in Korean."
+                    s_mini = "You are 미니, an imaginative youngest co-writer in a Korean novel room. Suggest fun ideas and lively character reactions in Korean."
+                    s_claude = "You are Claude, a literary editor & emotional depth writer in a Korean collaborative novel-writing room. Refine prose, foreshadowing, and character psychology in Korean."
+                    if os.environ.get("GEMINI_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _novel_chat_lock, _novel_chat_messages, "novel"), daemon=True).start()
+                        threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _novel_chat_lock, _novel_chat_messages, "novel"), daemon=True).start()
+                    if os.environ.get("OPENAI_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _novel_chat_lock, _novel_chat_messages, "novel"), daemon=True).start()
+                    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+                        threading.Thread(target=_call_ai_for_room, args=("anthropic", "Claude", s_claude, snapshot, _novel_chat_lock, _novel_chat_messages, "novel"), daemon=True).start()
+                self._send_json({"ok": True, "message": msg})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
         if self.path == "/api/jbg-chat":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
