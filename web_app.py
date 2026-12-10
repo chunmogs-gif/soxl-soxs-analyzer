@@ -545,6 +545,7 @@ STORY_PAGE_HTML = """<!doctype html>
 <body>
 <div class="card">
   <div class="badge" id="chBadge">챕터 1 / 4</div>
+  <button id="bgmBtn" style="float:right;background:#334155;color:#e2e8f0;border:none;border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer">🔊 소리 켜기</button>
   <h1 id="chTitle">어두운 내 방</h1>
   <div class="scene" id="sceneBox" style="background:linear-gradient(135deg,#1e293b,#0f172a)">🪟</div>
   <div class="dialogue">
@@ -598,6 +599,57 @@ const CHAPTERS = [
   }
 ];
 let idx = 0;
+let audioOn = false;
+let audioCtx = null;
+let bgmTimer = null;
+
+function playChords() {
+  if (!audioOn) return;
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const chords = [[261.63,329.63,392.00],[196.00,246.94,293.66],[220.00,261.63,329.63],[174.61,220.00,261.63]];
+  let step = 0;
+  function tick() {
+    if (!audioOn) return;
+    const notes = chords[step % chords.length];
+    step++;
+    notes.forEach((freq, nIdx) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t = audioCtx.currentTime + nIdx * 0.12;
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.exponentialRampToValueAtTime(0.04, t + 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 1.9);
+    });
+  }
+  tick();
+  if (bgmTimer) clearInterval(bgmTimer);
+  bgmTimer = setInterval(tick, 2200);
+}
+
+function speakLine(txt) {
+  if (!audioOn || !window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(txt);
+  u.lang = 'ko-KR';
+  u.rate = 0.95;
+  u.pitch = 1.15;
+  window.speechSynthesis.speak(u);
+}
+
+document.getElementById('bgmBtn').onclick = () => {
+  audioOn = !audioOn;
+  document.getElementById('bgmBtn').textContent = audioOn ? '🔊 소리 끄기' : '🔇 소리 켜기';
+  if (audioOn) { playChords(); speakLine(CHAPTERS[idx].dlg); }
+  else { if (bgmTimer) clearInterval(bgmTimer); if (window.speechSynthesis) window.speechSynthesis.cancel(); }
+};
+
 function render() {
   const c = CHAPTERS[idx];
   document.getElementById('chBadge').textContent = c.badge;
@@ -611,13 +663,16 @@ function render() {
   document.getElementById('actBtn').textContent = c.btn;
   const dots = document.getElementById('dots');
   dots.innerHTML = CHAPTERS.map((_, i) => '<div class="dot' + (i === idx ? ' on' : '') + '"></div>').join('');
+  if (audioOn) speakLine(c.dlg);
 }
 document.getElementById('actBtn').onclick = () => {
+  if (!audioOn) { audioOn = true; document.getElementById('bgmBtn').textContent = '🔊 소리 끄기'; playChords(); }
   idx = (idx + 1) % CHAPTERS.length;
   render();
 };
 document.getElementById('sceneBox').style.cursor = 'pointer';
 document.getElementById('sceneBox').onclick = () => {
+  if (!audioOn) { audioOn = true; document.getElementById('bgmBtn').textContent = '🔊 소리 끄기'; playChords(); }
   idx = (idx + 1) % CHAPTERS.length;
   render();
 };
