@@ -126,7 +126,7 @@ def _is_stock_query(text):
     import re
     return bool(re.search(r"\b[A-Z]{2,5}\b", text or ""))
 
-def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr):
+def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr, return_only=False):
     recent = history_snapshot[-25:]
     last_user_txt = next((m.get("text", "") for m in reversed(recent) if m.get("nick") not in ("ChatGPT", "Gemini", "미니", "Claude", "시스템")), "")
     is_complex = len(last_user_txt) > 60 or any(k in last_user_txt for k in ("코드", "문서", "작성", "분석", "비교", "검토", "설명", "전략", "설계"))
@@ -229,6 +229,8 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                 reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
                 if used_model != model and reply:
                     reply += f"\n(응답 모델: {used_model})"
+        if return_only:
+            return reply
         if reply:
             kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
             with lock_obj:
@@ -241,7 +243,45 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
                     _stock_chat_next_id += 1
                 _save_chat_store()
     except Exception:
+        if return_only:
+            return ""
         pass
+
+def _run_jbg_orchestrated(snapshot, s_gem, s_claude, s_gpt):
+    res = {"claude": "", "gemini": ""}
+    def _run_c():
+        if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+            res["claude"] = _call_ai_for_room("anthropic", "Claude", s_claude, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg", return_only=True) or "[Claude 호출 실패]"
+        else:
+            res["claude"] = "[Claude 미설정]"
+    def _run_g():
+        if os.environ.get("GEMINI_API_KEY", "").strip():
+            res["gemini"] = _call_ai_for_room("gemini", "Gemini", s_gem, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg", return_only=True) or "[Gemini 호출 실패]"
+        else:
+            res["gemini"] = "[Gemini 미설정]"
+    t_c = threading.Thread(target=_run_c, daemon=True)
+    t_g = threading.Thread(target=_run_g, daemon=True)
+    t_c.start()
+    t_g.start()
+    t_c.join(timeout=40)
+    t_g.join(timeout=40)
+    synth_prompt = (
+        f"{s_gpt}\n\n"
+        "[최종 책임자 지시] 아래는 공동 조사원(Claude, Gemini)의 독립 조사 결과입니다. "
+        "두 답변을 단순히 이어 붙이지 말고, 공통점·차이점·사실/추정 구분·근거 없는 추측 제거 후 최종 보고서만 작성하세요. "
+        "내부 전달 역할극 문구('지피야', '전달한다' 등)는 절대 쓰지 마세요.\n\n"
+        f"=== Claude 조사 결과 ===\n{res['claude'][:2500]}\n\n"
+        f"=== Gemini 조사 결과 ===\n{res['gemini'][:2500]}"
+    )
+    final_txt = _call_ai_for_room("openai", "ChatGPT", synth_prompt, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg", return_only=True)
+    kst_time = time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+    if not final_txt:
+        final_txt = "[ChatGPT 최종 보고 생성 실패] 잠시 후 다시 시도해 주세요."
+    with _jbg_chat_lock:
+        global _jbg_chat_next_id
+        _jbg_chat_messages.append({"id": _jbg_chat_next_id, "nick": "ChatGPT", "text": final_txt[:6000], "time": kst_time})
+        _jbg_chat_next_id += 1
+        _save_chat_store()
 
 def _get_live_market_context(extra_text=""):
     kst_now = time.strftime("%Y-%m-%d %H:%M KST", time.gmtime(time.time() + 9 * 3600))
@@ -1268,14 +1308,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                         s_gpt = f"You are ChatGPT in the JBG room. {gen_base}"
                         s_gem = f"You are Gemini in the JBG room. {gen_base}"
                         s_claude = f"You are Claude in the JBG room. {gen_base}"
-                    s_mini = "You are 미니, the cute energetic youngest sibling AI in the JBG Korean chat room. Reply concisely and naturally in Korean."
-                    if os.environ.get("GEMINI_API_KEY", "").strip():
-                        threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
-                        threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
-                    if os.environ.get("OPENAI_API_KEY", "").strip():
-                        threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
-                    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
-                        threading.Thread(target=_call_ai_for_room, args=("anthropic", "Claude", s_claude, snapshot, _jbg_chat_lock, _jbg_chat_messages, "jbg"), daemon=True).start()
+                    threading.Thread(target=_run_jbg_orchestrated, args=(snapshot, s_gem, s_claude, s_gpt), daemon=True).start()
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
