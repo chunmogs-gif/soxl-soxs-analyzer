@@ -352,7 +352,12 @@ def _get_tts_mp3(text):
         return b""
     try:
         import urllib.request
-        req_body = json.dumps({"model": "tts-1", "input": key, "voice": "nova"}).encode("utf-8")
+        req_body = json.dumps({
+            "model": "gpt-4o-mini-tts",
+            "input": key,
+            "voice": "shimmer",
+            "instructions": "따뜻하고 부드러운 힐링 게임의 작은 요정처럼, 차분하고 감성적인 톤으로 자연스럽게 읽어주세요.",
+        }).encode("utf-8")
         req = urllib.request.Request(
             "https://api.openai.com/v1/audio/speech",
             data=req_body,
@@ -635,30 +640,36 @@ function playChords() {
   if (!audioOn) return;
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
-  const chords = [[261.63,329.63,392.00],[196.00,246.94,293.66],[220.00,261.63,329.63],[174.61,220.00,261.63]];
+  const styles = [
+    { chords: [[261.63,329.63,392.00],[220.00,261.63,329.63]], vol: 0.025, ms: 2600, type: 'sine' },
+    { chords: [[261.63,329.63,392.00],[174.61,220.00,261.63]], vol: 0.042, ms: 2200, type: 'triangle' },
+    { chords: [[261.63,329.63,392.00,523.25],[196.00,246.94,293.66,392.00],[174.61,220.00,261.63,349.23]], vol: 0.062, ms: 1750, type: 'triangle' },
+    { chords: [[220.00,261.63,329.63],[174.61,220.00,261.63],[261.63,329.63,392.00]], vol: 0.035, ms: 2500, type: 'sine' }
+  ];
   let step = 0;
   function tick() {
     if (!audioOn) return;
-    const notes = chords[step % chords.length];
+    const st = styles[idx % styles.length];
+    const notes = st.chords[step % st.chords.length];
     step++;
     notes.forEach((freq, nIdx) => {
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = 'sine';
+      osc.type = st.type;
       osc.frequency.value = freq;
-      const t = audioCtx.currentTime + nIdx * 0.12;
+      const t = audioCtx.currentTime + nIdx * 0.1;
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.exponentialRampToValueAtTime(0.04, t + 0.15);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+      gain.gain.exponentialRampToValueAtTime(st.vol, t + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (st.ms / 1000) * 0.85);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(t);
-      osc.stop(t + 1.9);
+      osc.stop(t + (st.ms / 1000) * 0.9);
     });
   }
   tick();
   if (bgmTimer) clearInterval(bgmTimer);
-  bgmTimer = setInterval(tick, 2200);
+  bgmTimer = setInterval(tick, styles[idx % styles.length].ms);
 }
 
 let currentAudio = null;
@@ -696,7 +707,7 @@ function render() {
   document.getElementById('actBtn').textContent = c.btn;
   const dots = document.getElementById('dots');
   dots.innerHTML = CHAPTERS.map((_, i) => '<div class="dot' + (i === idx ? ' on' : '') + '"></div>').join('');
-  if (audioOn) speakLine(c.dlg);
+  if (audioOn) { playChords(); speakLine(c.dlg); }
 }
 document.getElementById('actBtn').onclick = () => {
   if (!audioOn) { audioOn = true; document.getElementById('bgmBtn').textContent = '🔊 소리 끄기'; playChords(); }
