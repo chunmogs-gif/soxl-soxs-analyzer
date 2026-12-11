@@ -1819,6 +1819,20 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+        if self.path in ("/analyzer", "/analyzer/", "/analyzer/style.css", "/analyzer/app.js"):
+            fname = "index.html" if self.path in ("/analyzer", "/analyzer/") else self.path.split("/")[-1]
+            fpath = Path(__file__).resolve().parent / "static" / "analyzer" / fname
+            if fpath.exists():
+                data = fpath.read_bytes()
+                ctype = "text/css; charset=utf-8" if fname.endswith(".css") else "application/javascript; charset=utf-8" if fname.endswith(".js") else "text/html; charset=utf-8"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "no-store, max-age=0")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
         if self.path in ("/", "/index.html"):
             if not REPORT_PATH.exists():
                 self.send_response(404)

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>오늘 후보 · 최종 선정 4 · SOXL 판단 (개선판)</title>
+  <link rel="stylesheet" href="/analyzer/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-header">
+      <div class="header-left">
+        <h1 class="app-title">오늘 후보 · 최종 선정 4 · SOXL 판단</h1>
+        <p id="header-subtitle" class="header-subtitle">초기화 중...</p>
+      </div>
+      <div class="header-actions">
+        <button id="refresh-btn" class="btn-refresh" type="button">새로고침</button>
+      </div>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="분석 탭">
+      <button class="tab-btn active" data-tab="candidates" role="tab" aria-selected="true">오늘 후보</button>
+      <button class="tab-btn" data-tab="surge" role="tab" aria-selected="false">지금 오르는 것</button>
+      <button class="tab-btn" data-tab="final" role="tab" aria-selected="false">최종 선정 4가지</button>
+      <button class="tab-btn" data-tab="soxl" role="tab" aria-selected="false">SOXL 판단</button>
+    </nav>
+
+    <main id="tab-content" class="tab-content"></main>
+
+    <footer class="app-footer">
+      <div id="health-bar" class="health-bar"></div>
+      <p class="footer-note">
+        본 대시보드는 기존 분석기의 계산·필터링·UI 오류를 보완한 개선 버전입니다.
+      </p>
+    </footer>
+  </div>
+
+  <script src="/analyzer/app.js"></script>
+</body>
+</html>
