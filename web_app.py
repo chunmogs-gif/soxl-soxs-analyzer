@@ -363,6 +363,56 @@ def _run_jbg_orchestrated(snapshot, s_gem, s_claude, s_gpt):
         _jbg_chat_next_id += 1
         _save_chat_store()
 
+_kis_token_cache = {"token": "", "exp": 0}
+
+def _get_kis_token():
+    app_key = os.environ.get("KIS_APP_KEY", "").strip()
+    app_sec = os.environ.get("KIS_APP_SECRET", "").strip()
+    if not app_key or not app_sec:
+        return ""
+    now = time.time()
+    if _kis_token_cache["token"] and now < _kis_token_cache["exp"]:
+        return _kis_token_cache["token"]
+    try:
+        import urllib.request
+        body = json.dumps({"grant_type": "client_credentials", "appkey": app_key, "appsecret": app_sec}).encode("utf-8")
+        req = urllib.request.Request("https://openapi.koreainvestment.com:9443/oauth2/tokenP", data=body, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        tok = data.get("access_token", "")
+        if tok:
+            _kis_token_cache["token"] = tok
+            _kis_token_cache["exp"] = now + 12 * 3600
+        return tok
+    except Exception:
+        return ""
+
+def _fetch_kis_us_price(symbol):
+    tok = _get_kis_token()
+    if not tok:
+        return None
+    app_key = os.environ.get("KIS_APP_KEY", "").strip()
+    app_sec = os.environ.get("KIS_APP_SECRET", "").strip()
+    import urllib.request
+    for excd in ("NAS", "AMS", "NYS", "BAQ", "BAA", "BAY"):
+        try:
+            url = f"https://openapi.koreainvestment.com:9443/uapi/overseas-price/v1/quotations/price?AUTH=&EXCD={excd}&SYMB={symbol}"
+            req = urllib.request.Request(url, headers={
+                "authorization": f"Bearer {tok}",
+                "appkey": app_key,
+                "appsecret": app_sec,
+                "tr_id": "HHDFS00000300",
+            })
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                d = json.loads(resp.read().decode("utf-8")).get("output") or {}
+            last_p = float(d.get("last") or 0)
+            if last_p > 0:
+                rate = float(d.get("rate") or 0)
+                return {"Symbol": symbol, "Price": last_p, "ChangePct": rate, "Ok": True, "Source": f"KIS-{excd}"}
+        except Exception:
+            pass
+    return None
+
 _tts_cache = {}
 
 def _get_tts_mp3(text):
@@ -1684,6 +1734,13 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             raw_syms = (qs.get("symbols") or [""])[0]
             syms = [s.strip().upper() for s in raw_syms.split(",") if s.strip()][:20]
             items = analyzer_engine.fetch_5m_watch(syms) if syms else []
+            if os.environ.get("KIS_APP_KEY", "").strip() and os.environ.get("KIS_APP_SECRET", "").strip():
+                for idx, it in enumerate(items):
+                    kis_q = _fetch_kis_us_price(it.get("Symbol", ""))
+                    if kis_q and kis_q.get("Ok"):
+                        items[idx]["Price"] = kis_q["Price"]
+                        items[idx]["ChangePct"] = kis_q["ChangePct"]
+                        items[idx]["Ok"] = True
             fx_list = analyzer_engine.fetch_5m_watch(["KRW=X"])
             krw_rate = fx_list[0]["Price"] if (fx_list and fx_list[0].get("Ok") and fx_list[0].get("Price", 0) > 0) else 1315.0
             kst = time.strftime("%Y-%m-%d %H:%M:%S KST", time.gmtime(time.time() + 9 * 3600))
