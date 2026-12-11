@@ -7,6 +7,7 @@ and SOXL/SOXS composite scores are calculated strictly from live KIS API data.
 No fake/hardcoded fallback prices are returned.
 """
 
+import concurrent.futures
 import datetime
 import json
 import os
@@ -21,7 +22,9 @@ KIS_BASE_REAL = "https://openapi.koreainvestment.com:9443"
 
 _TOKEN_CACHE = {"token": None, "exp": 0.0, "appkey": ""}
 _DATA_CACHE = {"payload": None, "ts": 0.0}
-CACHE_TTL_SEC = 45
+_HIST_CACHE = {}  # key -> {"rows": [(c, h, l, v), ...], "ts": float}
+CACHE_TTL_SEC = 60
+HIST_TTL_SEC = 6 * 3600  # Daily candles for ATR14/RSI14/10d-high cached for 6h; live price always fresh
 
 # (ticker, exchange_code, display_name, category)
 US_UNIVERSE = [
@@ -213,26 +216,31 @@ def _fetch_us_stock(sym, excd, token, appkey, appsecret):
     live_rate = float(out.get("rate") or 0) if out.get("rate") not in (None, "") else None
     live_base = float(out.get("base") or 0)
 
-    # 2) Daily price history (HHDFS76240000) for real ATR14, RSI14, 10d high, 5d return
-    day_url = (
-        f"{KIS_BASE_REAL}/uapi/overseas-price/v1/quotations/dailyprice"
-        f"?AUTH=&EXCD={excd}&SYMB={urllib.parse.quote(sym)}&GUBN=0&BYMD=&MODP=1"
-    )
-    day_res = _http_json(day_url, headers={**base_hdrs, "tr_id": "HHDFS76240000"}, timeout=7)
-    rows = day_res.get("output2") or []
-
-    # KIS returns newest first -> reverse to oldest first
-    rows_valid = []
-    for r in reversed(rows[:30]):
-        try:
-            c = float(r.get("clos") or 0)
-            h = float(r.get("high") or c)
-            l = float(r.get("low") or c)
-            v = float(r.get("tvol") or 0)
-            if c > 0:
-                rows_valid.append((c, h, l, v))
-        except Exception:
-            continue
+    # 2) Daily price history (HHDFS76240000) cached for 6h (prior daily bars don't change intraday)
+    hkey = f"US:{sym}"
+    cached_h = _HIST_CACHE.get(hkey)
+    if cached_h and (time.time() - cached_h["ts"]) < HIST_TTL_SEC:
+        rows_valid = cached_h["rows"]
+    else:
+        day_url = (
+            f"{KIS_BASE_REAL}/uapi/overseas-price/v1/quotations/dailyprice"
+            f"?AUTH=&EXCD={excd}&SYMB={urllib.parse.quote(sym)}&GUBN=0&BYMD=&MODP=1"
+        )
+        day_res = _http_json(day_url, headers={**base_hdrs, "tr_id": "HHDFS76240000"}, timeout=7)
+        rows = day_res.get("output2") or []
+        rows_valid = []
+        for r in reversed(rows[:30]):
+            try:
+                c = float(r.get("clos") or 0)
+                h = float(r.get("high") or c)
+                l = float(r.get("low") or c)
+                v = float(r.get("tvol") or 0)
+                if c > 0:
+                    rows_valid.append((c, h, l, v))
+            except Exception:
+                continue
+        if rows_valid:
+            _HIST_CACHE[hkey] = {"rows": rows_valid, "ts": time.time()}
 
     if not rows_valid and live_price <= 0:
         return None
@@ -270,24 +278,30 @@ def _fetch_kr_stock(code, token, appkey, appsecret):
     live_price = float(out.get("stck_prpr") or 0)
     live_rate = float(out.get("prdy_ctrt") or 0) if out.get("prdy_ctrt") not in (None, "") else None
 
-    day_url = (
-        f"{KIS_BASE_REAL}/uapi/domestic-stock/v1/quotations/inquire-daily-price"
-        f"?FID_COND_MRKT_DIV_CODE=J&FID_INPUT_ISCD={code}&FID_PERIOD_DIV_CODE=D&FID_ORG_ADJ_PRC=0"
-    )
-    day_res = _http_json(day_url, headers={**base_hdrs, "tr_id": "FHKST01010400"}, timeout=7)
-    rows = day_res.get("output") or []
-
-    rows_valid = []
-    for r in reversed(rows[:30]):
-        try:
-            c = float(r.get("stck_clpr") or 0)
-            h = float(r.get("stck_hgpr") or c)
-            l = float(r.get("stck_lwpr") or c)
-            v = float(r.get("acml_vol") or 0)
-            if c > 0:
-                rows_valid.append((c, h, l, v))
-        except Exception:
-            continue
+    hkey = f"KR:{code}"
+    cached_h = _HIST_CACHE.get(hkey)
+    if cached_h and (time.time() - cached_h["ts"]) < HIST_TTL_SEC:
+        rows_valid = cached_h["rows"]
+    else:
+        day_url = (
+            f"{KIS_BASE_REAL}/uapi/domestic-stock/v1/quotations/inquire-daily-price"
+            f"?FID_COND_MRKT_DIV_CODE=J&FID_INPUT_ISCD={code}&FID_PERIOD_DIV_CODE=D&FID_ORG_ADJ_PRC=0"
+        )
+        day_res = _http_json(day_url, headers={**base_hdrs, "tr_id": "FHKST01010400"}, timeout=7)
+        rows = day_res.get("output") or []
+        rows_valid = []
+        for r in reversed(rows[:30]):
+            try:
+                c = float(r.get("stck_clpr") or 0)
+                h = float(r.get("stck_hgpr") or c)
+                l = float(r.get("stck_lwpr") or c)
+                v = float(r.get("acml_vol") or 0)
+                if c > 0:
+                    rows_valid.append((c, h, l, v))
+            except Exception:
+                continue
+        if rows_valid:
+            _HIST_CACHE[hkey] = {"rows": rows_valid, "ts": time.time()}
 
     if not rows_valid and live_price <= 0:
         return None
@@ -377,30 +391,55 @@ def build_analyzer_payload(force_refresh=False):
 
     us_results = {}
     us_errors = {}
-    for sym, excd, name, cat in US_UNIVERSE:
+    kr_results = []
+    kr_errors = {}
+
+    def _run_us(item):
+        sym, excd, name, cat = item
         try:
             res = _fetch_us_stock(sym, excd, token, appkey, appsecret)
             if res:
                 res["ticker"] = sym
                 res["name"] = name
                 res["category"] = cat
-                us_results[sym] = res
+                return sym, res, None
+            return sym, None, None
         except Exception as e:
-            us_errors[sym] = str(e)
-        time.sleep(0.06)  # Respect KIS real API rate limit (20 req/sec)
+            return sym, None, str(e)
 
-    kr_results = []
-    kr_errors = {}
-    for code, name in KR_SEMIS:
+    def _run_kr(item):
+        code, name = item
         try:
             res = _fetch_kr_stock(code, token, appkey, appsecret)
             if res:
                 res["code"] = code
                 res["name"] = name
-                kr_results.append(res)
+                return code, res, None
+            return code, None, None
         except Exception as e:
-            kr_errors[code] = str(e)
-        time.sleep(0.06)
+            return code, None, str(e)
+
+    # Parallel fetch (5 workers stays safely inside KIS real 20 req/sec limit) + parallel news RSS
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+        news_fut = ex.submit(_fetch_semi_news)
+        us_futs = [ex.submit(_run_us, item) for item in US_UNIVERSE]
+        kr_futs = [ex.submit(_run_kr, item) for item in KR_SEMIS]
+
+        for fut in us_futs:
+            sym, res, err = fut.result()
+            if res:
+                us_results[sym] = res
+            elif err:
+                us_errors[sym] = err
+
+        for fut in kr_futs:
+            code, res, err = fut.result()
+            if res:
+                kr_results.append(res)
+            elif err:
+                kr_errors[code] = err
+
+        news_items, news_ok = news_fut.result()
 
     if not us_results and not kr_results:
         first_err = next(iter(us_errors.values()), None) or next(iter(kr_errors.values()), "시세 조회 실패")
@@ -469,7 +508,6 @@ def build_analyzer_payload(force_refresh=False):
 
     # --- Tab 4: SOXL 판단 (Real calculation from US Semis + KR Semis + News) ---
     us_semis = [v for v in us_results.values() if v["category"] == "semi"]
-    news_items, news_ok = _fetch_semi_news()
 
     # 1) Breadth score (-100..+100)
     all_semi_d1 = [x["d1"] for x in us_semis] + [x["d1"] for x in kr_results]
