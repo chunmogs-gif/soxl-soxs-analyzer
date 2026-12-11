@@ -1566,39 +1566,43 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/analyzer-data":
-            import concurrent.futures
-            def _q(sym):
-                try:
-                    u = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d"
-                    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-                    with urllib.request.urlopen(req, timeout=5) as resp:
-                        d = json.loads(resp.read().decode("utf-8"))
-                    res = d["chart"]["result"][0]
-                    meta = res["meta"]
-                    q = res["indicators"]["quote"][0]
-                    closes = [c for c in (q.get("close") or []) if c is not None]
-                    highs = [h for h in (q.get("high") or []) if h is not None]
-                    lows = [l for l in (q.get("low") or []) if l is not None]
-                    price = meta.get("regularMarketPrice") or (closes[-1] if closes else None)
-                    prev = meta.get("chartPreviousClose") or (closes[-2] if len(closes) >= 2 else price)
-                    d1 = ((price - prev) / prev * 100) if (price and prev) else 0.0
-                    d5 = ((price - closes[-6]) / closes[-6] * 100) if (price and len(closes) >= 6 and closes[-6]) else 0.0
-                    high10 = max(highs[-10:]) if highs else price
-                    trs = [max(h - l, abs(h - c), abs(l - c)) for h, l, c in zip(highs[-14:], lows[-14:], closes[-15:-1])] if len(closes) >= 15 else []
-                    atr14 = (sum(trs) / len(trs)) if trs else (price * 0.03 if price else 1.0)
-                    gains = [max(0, closes[i] - closes[i-1]) for i in range(max(1, len(closes)-14), len(closes))]
-                    losses = [max(0, closes[i-1] - closes[i]) for i in range(max(1, len(closes)-14), len(closes))]
-                    ag = sum(gains) / len(gains) if gains else 0
-                    al = sum(losses) / len(losses) if losses else 0
-                    rsi = 100 - (100 / (1 + ag / al)) if al > 0 else 50.0
-                    return sym, {"price": round(price, 2), "d1": round(d1, 2), "d5": round(d5, 2), "high10d": round(high10, 2), "atr14": round(atr14, 2), "rsi": round(rsi, 1)}
-                except Exception:
-                    return sym, None
-            syms = ["BIOA", "XPEV", "AVGO", "VAC", "SUN", "SOXL", "SOXS", "NVDA", "AMD", "QRVO", "005930.KS", "000660.KS", "042700.KS", "058470.KS"]
-            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-                quotes = dict(ex.map(_q, syms))
-            payload = json.dumps({"quotes": quotes, "updatedAtKst": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M KST")}).encode("utf-8")
-            self.send_response(200)
+            try:
+                import concurrent.futures
+                def _q(sym):
+                    try:
+                        u = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d"
+                        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                        with urllib.request.urlopen(req, timeout=3) as resp:
+                            d = json.loads(resp.read().decode("utf-8"))
+                        res = d["chart"]["result"][0]
+                        meta = res["meta"]
+                        q = res["indicators"]["quote"][0]
+                        closes = [c for c in (q.get("close") or []) if c is not None]
+                        highs = [h for h in (q.get("high") or []) if h is not None]
+                        lows = [l for l in (q.get("low") or []) if l is not None]
+                        price = meta.get("regularMarketPrice") or (closes[-1] if closes else None)
+                        prev = meta.get("chartPreviousClose") or (closes[-2] if len(closes) >= 2 else price)
+                        d1 = ((price - prev) / prev * 100) if (price and prev) else 0.0
+                        d5 = ((price - closes[-6]) / closes[-6] * 100) if (price and len(closes) >= 6 and closes[-6]) else 0.0
+                        high10 = max(highs[-10:]) if highs else price
+                        trs = [max(h - l, abs(h - c), abs(l - c)) for h, l, c in zip(highs[-14:], lows[-14:], closes[-15:-1])] if len(closes) >= 15 else []
+                        atr14 = (sum(trs) / len(trs)) if trs else (price * 0.03 if price else 1.0)
+                        gains = [max(0, closes[i] - closes[i-1]) for i in range(max(1, len(closes)-14), len(closes))]
+                        losses = [max(0, closes[i-1] - closes[i]) for i in range(max(1, len(closes)-14), len(closes))]
+                        ag = sum(gains) / len(gains) if gains else 0
+                        al = sum(losses) / len(losses) if losses else 0
+                        rsi = 100 - (100 / (1 + ag / al)) if al > 0 else 50.0
+                        return sym, {"price": round(float(price), 2), "d1": round(float(d1), 2), "d5": round(float(d5), 2), "high10d": round(float(high10), 2), "atr14": round(float(atr14), 2), "rsi": round(float(rsi), 1)}
+                    except Exception:
+                        return sym, None
+                syms = ["BIOA", "XPEV", "AVGO", "VAC", "SUN", "SOXL", "SOXS", "NVDA", "AMD", "QRVO", "005930.KS", "000660.KS", "042700.KS", "058470.KS"]
+                with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+                    quotes = dict(ex.map(_q, syms))
+                payload = json.dumps({"quotes": quotes, "updatedAtKst": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M KST")}).encode("utf-8")
+                self.send_response(200)
+            except Exception as exc:
+                payload = json.dumps({"error": str(exc), "quotes": {}}).encode("utf-8")
+                self.send_response(500)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store, max-age=0")
             self.send_header("Content-Length", str(len(payload)))
