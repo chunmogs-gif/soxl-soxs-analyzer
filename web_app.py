@@ -1987,16 +1987,8 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 low = text.lower()
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니") or low.startswith("@claude"):
                     s_gpt = "You are ChatGPT, a baseball novel architect in a Korean collaborative baseball-story room. Craft tense mound/plate duels, team dynamics, and season arcs in Korean."
-                    s_gem = "You are Gemini, a vivid sports-scene & dialogue writer in a Korean collaborative baseball-story room. Write immersive stadium atmosphere and clutch moments in Korean."
-                    s_mini = "You are 미니, an energetic baseball-fan youngest co-writer in a Korean baseball novel room. Suggest fun dugout banter and dramatic twists in Korean."
-                    s_claude = "You are Claude, a literary sports-drama editor in a Korean collaborative baseball-story room. Deepen player psychology, slump recovery, and emotional payoffs in Korean."
-                    if os.environ.get("GEMINI_API_KEY", "").strip():
-                        threading.Thread(target=_call_ai_for_room, args=("gemini", "Gemini", s_gem, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
-                        threading.Thread(target=_call_ai_for_room, args=("gemini", "미니", s_mini, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
                     if os.environ.get("OPENAI_API_KEY", "").strip():
                         threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
-                    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
-                        threading.Thread(target=_call_ai_for_room, args=("anthropic", "Claude", s_claude, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
