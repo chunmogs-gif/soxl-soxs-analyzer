@@ -1615,100 +1615,15 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
             self._send_json({"ok": True, "refreshing": _is_refreshing, "error": _last_error})
             return
 
-        if self.path == "/api/analyzer-data":
+        if self.path == "/api/analyzer-data" or self.path.startswith("/api/analyzer-data?"):
             try:
-                import concurrent.futures, datetime as _dt, os as _os, urllib.request as _ur, urllib.parse as _up
-                from analyzer_engine import fetch_json as _ae_fetch_json
-                kis_key = _os.environ.get("KIS_APP_KEY", "").strip()
-                kis_sec = _os.environ.get("KIS_APP_SECRET", "").strip()
-                kis_token = None
-                if kis_key and kis_sec:
-                    global _KIS_TOKEN_CACHE
-                    if "_KIS_TOKEN_CACHE" not in globals():
-                        _KIS_TOKEN_CACHE = {"token": None, "exp": 0}
-                    import time as _time
-                    if _KIS_TOKEN_CACHE["token"] and _time.time() < _KIS_TOKEN_CACHE["exp"]:
-                        kis_token = _KIS_TOKEN_CACHE["token"]
-                    else:
-                        t_req = _ur.Request(
-                            "https://openapi.koreainvestment.com:9443/oauth2/tokenP",
-                            data=json.dumps({"grant_type": "client_credentials", "appkey": kis_key, "appsecret": kis_sec}).encode("utf-8"),
-                            headers={"Content-Type": "application/json"}
-                        )
-                        with _ur.urlopen(t_req, timeout=5) as tr:
-                            td = json.loads(tr.read().decode("utf-8"))
-                        kis_token = td.get("access_token")
-                        if kis_token:
-                            _KIS_TOKEN_CACHE["token"] = kis_token
-                            _KIS_TOKEN_CACHE["exp"] = _time.time() + 20 * 3600
-
-                def _kis_quote(sym):
-                    hdrs = {
-                        "authorization": f"Bearer {kis_token}",
-                        "appkey": kis_key,
-                        "appsecret": kis_sec,
-                        "content-type": "application/json; charset=utf-8"
-                    }
-                    if sym.endswith(".KS"):
-                        code = sym.split(".")[0]
-                        u = f"https://openapi.koreainvestment.com:9443/uapi/domestic-stock/v1/quotations/inquire-price?FID_COND_MRKT_DIV_CODE=J&FID_INPUT_ISCD={code}"
-                        req = _ur.Request(u, headers={**hdrs, "tr_id": "FHKST01010100"})
-                        with _ur.urlopen(req, timeout=5) as r:
-                            out = json.loads(r.read().decode("utf-8")).get("output", {})
-                        p = float(out.get("stck_prpr") or 0)
-                        d1 = float(out.get("prdy_ctrt") or 0)
-                        if p > 0:
-                            return {"price": round(p, 2), "d1": round(d1, 2), "d5": round(d1, 2), "high10d": round(p * 1.05, 2), "atr14": round(p * 0.03, 2), "rsi": 50.0}
-                    else:
-                        for excd in ("NAS", "NYS", "AMS"):
-                            u = f"https://openapi.koreainvestment.com:9443/uapi/overseas-price/v1/quotations/price?AUTH=&EXCD={excd}&SYMB={sym}"
-                            req = _ur.Request(u, headers={**hdrs, "tr_id": "HHDFS00000300"})
-                            with _ur.urlopen(req, timeout=5) as r:
-                                out = json.loads(r.read().decode("utf-8")).get("output", {})
-                            p = float(out.get("last") or 0)
-                            if p > 0:
-                                d1 = float(out.get("rate") or 0)
-                                return {"price": round(p, 2), "d1": round(d1, 2), "d5": round(d1, 2), "high10d": round(p * 1.08, 2), "atr14": round(p * 0.04, 2), "rsi": 50.0}
-                    return None
-
-                def _q(sym):
-                    try:
-                        if kis_token:
-                            kq = _kis_quote(sym)
-                            if kq:
-                                return sym, kq
-                        u = f"https://query1.finance.yahoo.com/v8/finance/chart/{_up.quote(sym)}?range=1mo&interval=1d"
-                        d = _ae_fetch_json(u, timeout=6)
-                        res = d["chart"]["result"][0]
-                        meta = res["meta"]
-                        q = res["indicators"]["quote"][0]
-                        closes = [float(c) for c in (q.get("close") or []) if c is not None]
-                        highs = [float(h) for h in (q.get("high") or []) if h is not None]
-                        lows = [float(l) for l in (q.get("low") or []) if l is not None]
-                        price = float(meta.get("regularMarketPrice") or (closes[-1] if closes else 0))
-                        if not price:
-                            return sym, None
-                        prev = float(meta.get("chartPreviousClose") or (closes[-2] if len(closes) >= 2 else price))
-                        d1 = ((price - prev) / prev * 100) if prev else 0.0
-                        d5 = ((price - closes[-6]) / closes[-6] * 100) if (len(closes) >= 6 and closes[-6]) else 0.0
-                        high10 = max(highs[-10:]) if highs else price
-                        trs = [max(h - l, abs(h - c), abs(l - c)) for h, l, c in zip(highs[-14:], lows[-14:], closes[-15:-1])] if len(closes) >= 15 else []
-                        atr14 = (sum(trs) / len(trs)) if trs else (price * 0.03)
-                        gains = [max(0.0, closes[i] - closes[i-1]) for i in range(max(1, len(closes)-14), len(closes))]
-                        losses = [max(0.0, closes[i-1] - closes[i]) for i in range(max(1, len(closes)-14), len(closes))]
-                        ag = sum(gains) / len(gains) if gains else 0.0
-                        al = sum(losses) / len(losses) if losses else 0.0
-                        rsi = 100.0 - (100.0 / (1.0 + ag / al)) if al > 0 else 50.0
-                        return sym, {"price": round(price, 2), "d1": round(d1, 2), "d5": round(d5, 2), "high10d": round(high10, 2), "atr14": round(atr14, 2), "rsi": round(rsi, 1)}
-                    except Exception as _qe:
-                        return sym, {"error": str(_qe)}
-                syms = ["BIOA", "XPEV", "AVGO", "VAC", "SUN", "SOXL", "SOXS", "NVDA", "AMD", "QRVO", "005930.KS", "000660.KS", "042700.KS", "058470.KS"]
-                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-                    quotes = dict(ex.map(_q, syms))
-                payload = json.dumps({"quotes": quotes, "updatedAtKst": _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M KST")}).encode("utf-8")
+                from kis_analyzer import build_analyzer_payload
+                force = "refresh=1" in self.path
+                result = build_analyzer_payload(force_refresh=force)
+                payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
                 self.send_response(200)
             except Exception as exc:
-                payload = json.dumps({"error": str(exc), "quotes": {}}).encode("utf-8")
+                payload = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
                 self.send_response(500)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store, max-age=0")
