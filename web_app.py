@@ -1594,8 +1594,8 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                         al = sum(losses) / len(losses) if losses else 0.0
                         rsi = 100.0 - (100.0 / (1.0 + ag / al)) if al > 0 else 50.0
                         return sym, {"price": round(price, 2), "d1": round(d1, 2), "d5": round(d5, 2), "high10d": round(high10, 2), "atr14": round(atr14, 2), "rsi": round(rsi, 1)}
-                    except Exception:
-                        return sym, None
+                    except Exception as _qe:
+                        return sym, {"error": str(_qe)}
                 syms = ["BIOA", "XPEV", "AVGO", "VAC", "SUN", "SOXL", "SOXS", "NVDA", "AMD", "QRVO", "005930.KS", "000660.KS", "042700.KS", "058470.KS"]
                 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
                     quotes = dict(ex.map(_q, syms))
