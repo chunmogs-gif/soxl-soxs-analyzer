@@ -148,7 +148,7 @@ function renderSurge() {
             <span class="badge badge-pos">상승 중</span>
           </div>
           <div class="price-row">
-            <span class="badge">현재가</span>
+            <span class="badge">매수가</span>
             <span class="price-main">${fmtUsd(s.price)}</span>
             <span>${fmtPct(s.d1)}</span>
           </div>
@@ -178,7 +178,7 @@ function renderFinal() {
         <tr>
           <td><strong>${esc(p.ticker)}</strong> <span class="company-name">${esc(p.name)}</span></td>
           <td class="num">${esc(p.weight)}</td>
-          <td class="num"><strong>${fmtUsd(p.buy)}</strong></td>
+          <td class="num"><span class="badge">매수가</span> <strong>${fmtUsd(p.buy)}</strong></td>
           <td class="num">${fmtUsd(p.target)}</td>
           <td class="num">${fmtUsd(p.stop)}</td>
           <td class="num">${fmtPct(p.d1)}</td>
