@@ -1567,7 +1567,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
 
         if self.path == "/api/analyzer-data":
             try:
-                import concurrent.futures
+                import concurrent.futures, datetime as _dt
                 def _q(sym):
                     try:
                         u = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d"
@@ -1598,7 +1598,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 syms = ["BIOA", "XPEV", "AVGO", "VAC", "SUN", "SOXL", "SOXS", "NVDA", "AMD", "QRVO", "005930.KS", "000660.KS", "042700.KS", "058470.KS"]
                 with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
                     quotes = dict(ex.map(_q, syms))
-                payload = json.dumps({"quotes": quotes, "updatedAtKst": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M KST")}).encode("utf-8")
+                payload = json.dumps({"quotes": quotes, "updatedAtKst": _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M KST")}).encode("utf-8")
                 self.send_response(200)
             except Exception as exc:
                 payload = json.dumps({"error": str(exc), "quotes": {}}).encode("utf-8")
