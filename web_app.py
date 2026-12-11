@@ -1568,12 +1568,11 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/analyzer-data":
             try:
                 import concurrent.futures, datetime as _dt
+                from analyzer_engine import fetch_json as _ae_fetch_json
                 def _q(sym):
                     try:
-                        u = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d"
-                        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-                        with urllib.request.urlopen(req, timeout=6) as resp:
-                            d = json.loads(resp.read().decode("utf-8"))
+                        u = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=1mo&interval=1d"
+                        d = _ae_fetch_json(u, timeout=6)
                         res = d["chart"]["result"][0]
                         meta = res["meta"]
                         q = res["indicators"]["quote"][0]
