@@ -191,7 +191,7 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
     recent = history_snapshot[-25:]
     last_user_txt = next((m.get("text", "") for m in reversed(recent) if m.get("nick") not in ("ChatGPT", "Gemini", "미니", "Claude", "시스템")), "")
     is_complex = len(last_user_txt) > 60 or any(k in last_user_txt for k in ("코드", "문서", "작성", "분석", "비교", "검토", "설명", "전략", "설계"))
-    out_tokens = 4096 if is_complex else 2048
+    out_tokens = 8192 if is_complex else 2048
 
     older_summary = ""
     if len(history_snapshot) > 25:
@@ -298,19 +298,19 @@ def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj
             with lock_obj:
                 global _stock_chat_next_id, _jbg_chat_next_id, _novel_chat_next_id, _baseball_chat_next_id, _basketball_chat_next_id
                 if id_attr == "jbg":
-                    msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
+                    msg_list.append({"id": _jbg_chat_next_id, "nick": nick_label, "text": reply, "time": kst_time})
                     _jbg_chat_next_id += 1
                 elif id_attr == "novel":
-                    msg_list.append({"id": _novel_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
+                    msg_list.append({"id": _novel_chat_next_id, "nick": nick_label, "text": reply, "time": kst_time})
                     _novel_chat_next_id += 1
                 elif id_attr == "baseball":
-                    msg_list.append({"id": _baseball_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
+                    msg_list.append({"id": _baseball_chat_next_id, "nick": nick_label, "text": reply, "time": kst_time})
                     _baseball_chat_next_id += 1
                 elif id_attr == "basketball":
-                    msg_list.append({"id": _basketball_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
+                    msg_list.append({"id": _basketball_chat_next_id, "nick": nick_label, "text": reply, "time": kst_time})
                     _basketball_chat_next_id += 1
                 else:
-                    msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply[:6000], "time": kst_time})
+                    msg_list.append({"id": _stock_chat_next_id, "nick": nick_label, "text": reply, "time": kst_time})
                     _stock_chat_next_id += 1
                 _save_chat_store()
     except Exception:
@@ -1850,7 +1850,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 raw = self.rfile.read(min(length, 8192)).decode("utf-8")
                 body = json.loads(raw)
                 nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
-                text = str(body.get("text", "")).strip()[:500]
+                text = str(body.get("text", "")).strip()[:5000]
                 if not text:
                     self._send_json({"ok": False, "error": "empty"}, status=400)
                     return
@@ -1885,7 +1885,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 raw = self.rfile.read(min(length, 8192)).decode("utf-8")
                 body = json.loads(raw)
                 nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
-                text = str(body.get("text", "")).strip()[:500]
+                text = str(body.get("text", "")).strip()[:5000]
                 if not text:
                     self._send_json({"ok": False, "error": "empty"}, status=400)
                     return
@@ -1920,7 +1920,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 raw = self.rfile.read(min(length, 8192)).decode("utf-8")
                 body = json.loads(raw)
                 nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
-                text = str(body.get("text", "")).strip()[:500]
+                text = str(body.get("text", "")).strip()[:5000]
                 if not text:
                     self._send_json({"ok": False, "error": "empty"}, status=400)
                     return
@@ -1955,7 +1955,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 raw = self.rfile.read(min(length, 8192)).decode("utf-8")
                 body = json.loads(raw)
                 nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
-                text = str(body.get("text", "")).strip()[:500]
+                text = str(body.get("text", "")).strip()[:5000]
                 if not text:
                     self._send_json({"ok": False, "error": "empty"}, status=400)
                     return
@@ -1999,7 +1999,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 raw = self.rfile.read(min(length, 8192)).decode("utf-8")
                 body = json.loads(raw)
                 nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
-                text = str(body.get("text", "")).strip()[:500]
+                text = str(body.get("text", "")).strip()[:5000]
                 if not text:
                     self._send_json({"ok": False, "error": "empty"}, status=400)
                     return
@@ -2045,7 +2045,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                 raw = self.rfile.read(min(length, 8192)).decode("utf-8")
                 body = json.loads(raw)
                 nick = str(body.get("nick", "익명")).strip()[:20] or "익명"
-                text = str(body.get("text", "")).strip()[:500]
+                text = str(body.get("text", "")).strip()[:5000]
                 if not text:
                     self._send_json({"ok": False, "error": "empty"}, status=400)
                     return
