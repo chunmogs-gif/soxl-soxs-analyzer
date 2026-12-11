@@ -467,10 +467,64 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
 });
 
 document.getElementById("refresh-btn").addEventListener("click", () => {
-  updateHeader();
-  renderTab(currentTab);
+  loadLiveAndRender();
 });
 
-updateHeader();
-renderHealthBar();
-renderTab("candidates");
+async function loadLiveAndRender() {
+  try {
+    const res = await fetch("/api/analyzer-data", { cache: "no-store" });
+    if (res.ok) {
+      const live = await res.json();
+      if (live.updatedAtKst) DATA.meta.updatedAtKst = live.updatedAtKst;
+      const q = live.quotes || {};
+      DATA.candidates.forEach(c => {
+        if (q[c.ticker]) {
+          c.price = q[c.ticker].price;
+          c.prevDayPct = q[c.ticker].d1;
+          c.atr14 = q[c.ticker].atr14;
+          c.rsi = q[c.ticker].rsi;
+        }
+      });
+      DATA.surge.forEach(s => {
+        if (q[s.ticker]) {
+          s.premarketPrice = q[s.ticker].price;
+          s.high10d = q[s.ticker].high10d;
+          s.atr14 = q[s.ticker].atr14;
+        }
+      });
+      DATA.finalPicks.forEach(p => {
+        if (q[p.ticker]) {
+          p.buy = q[p.ticker].price;
+          p.target = q[p.ticker].high10d;
+          p.stop = Number((q[p.ticker].price - q[p.ticker].atr14).toFixed(2));
+        }
+      });
+      if (q.SOXL) DATA.soxl.macro[0].value = `$${q.SOXL.price.toFixed(2)} (${q.SOXL.d1 >= 0 ? "+" : ""}${q.SOXL.d1.toFixed(2)}%)`;
+      if (q.SOXS) DATA.soxl.macro[1].value = `$${q.SOXS.price.toFixed(2)} (${q.SOXS.d1 >= 0 ? "+" : ""}${q.SOXS.d1.toFixed(2)}%)`;
+      const krMap = { "삼성전자": "005930.KS", "SK하이닉스": "000660.KS", "한미반도체": "042700.KS", "리노공업": "058470.KS" };
+      DATA.soxl.krSemis.forEach(k => {
+        const sym = krMap[k.name];
+        if (sym && q[sym]) {
+          k.price = Math.round(q[sym].price).toLocaleString();
+          k.d1 = q[sym].d1;
+          k.d5 = q[sym].d5;
+          k.rsi = q[sym].rsi;
+        }
+      });
+      DATA.soxl.usSemisSample.forEach(u => {
+        if (q[u.ticker]) {
+          u.d1 = q[u.ticker].d1;
+          u.d5 = q[u.ticker].d5;
+          u.rsi = q[u.ticker].rsi;
+        }
+      });
+    }
+  } catch (e) {
+    console.warn("Live fetch failed, using fallback", e);
+  }
+  updateHeader();
+  renderHealthBar();
+  renderTab(currentTab);
+}
+
+loadLiveAndRender();
