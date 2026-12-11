@@ -1567,24 +1567,28 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
 
         if self.path == "/api/analyzer-data":
             try:
-                import concurrent.futures, datetime as _dt, yfinance as _yf
+                import concurrent.futures, datetime as _dt
                 def _q(sym):
                     try:
-                        hist = _yf.Ticker(sym).history(period="1mo", interval="1d")
-                        if hist is None or hist.empty:
+                        u = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d"
+                        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+                        with urllib.request.urlopen(req, timeout=6) as resp:
+                            d = json.loads(resp.read().decode("utf-8"))
+                        res = d["chart"]["result"][0]
+                        meta = res["meta"]
+                        q = res["indicators"]["quote"][0]
+                        closes = [float(c) for c in (q.get("close") or []) if c is not None]
+                        highs = [float(h) for h in (q.get("high") or []) if h is not None]
+                        lows = [float(l) for l in (q.get("low") or []) if l is not None]
+                        price = float(meta.get("regularMarketPrice") or (closes[-1] if closes else 0))
+                        if not price:
                             return sym, None
-                        closes = [float(x) for x in hist["Close"].dropna().tolist()]
-                        highs = [float(x) for x in hist["High"].dropna().tolist()]
-                        lows = [float(x) for x in hist["Low"].dropna().tolist()]
-                        if not closes:
-                            return sym, None
-                        price = closes[-1]
-                        prev = closes[-2] if len(closes) >= 2 else price
+                        prev = float(meta.get("chartPreviousClose") or (closes[-2] if len(closes) >= 2 else price))
                         d1 = ((price - prev) / prev * 100) if prev else 0.0
                         d5 = ((price - closes[-6]) / closes[-6] * 100) if (len(closes) >= 6 and closes[-6]) else 0.0
                         high10 = max(highs[-10:]) if highs else price
                         trs = [max(h - l, abs(h - c), abs(l - c)) for h, l, c in zip(highs[-14:], lows[-14:], closes[-15:-1])] if len(closes) >= 15 else []
-                        atr14 = (sum(trs) / len(trs)) if trs else (price * 0.03 if price else 1.0)
+                        atr14 = (sum(trs) / len(trs)) if trs else (price * 0.03)
                         gains = [max(0.0, closes[i] - closes[i-1]) for i in range(max(1, len(closes)-14), len(closes))]
                         losses = [max(0.0, closes[i-1] - closes[i]) for i in range(max(1, len(closes)-14), len(closes))]
                         ag = sum(gains) / len(gains) if gains else 0.0
@@ -1594,7 +1598,7 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     except Exception:
                         return sym, None
                 syms = ["BIOA", "XPEV", "AVGO", "VAC", "SUN", "SOXL", "SOXS", "NVDA", "AMD", "QRVO", "005930.KS", "000660.KS", "042700.KS", "058470.KS"]
-                with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
                     quotes = dict(ex.map(_q, syms))
                 payload = json.dumps({"quotes": quotes, "updatedAtKst": _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M KST")}).encode("utf-8")
                 self.send_response(200)
