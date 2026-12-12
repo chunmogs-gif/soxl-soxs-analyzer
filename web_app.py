@@ -1985,12 +1985,14 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     snapshot = list(_baseball_chat_messages)
                     _save_chat_store()
                 low = text.lower()
-                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@gemini") or low.startswith("@미니") or low.startswith("@claude"):
-                    s_gpt = "You are ChatGPT, a baseball novel architect in a Korean collaborative baseball-story room. Craft tense mound/plate duels, team dynamics, and season arcs in Korean."
+                if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@지피") or low.startswith("@코치"):
+                    s_gpt = "Your name is '지피' (main baseball novel writer). Another AI named '코치' is also in this room. Craft tense mound/plate duels and team arcs in Korean."
+                    s_gpt2 = "Your name is '코치' (veteran baseball pitching & batting coach). Another AI named '지피' is also in this room. Add sharp tactical advice and realistic baseball details in Korean."
                     if os.environ.get("OPENAI_API_KEY", "").strip():
-                        threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
-                        s_gpt2 = "You are ChatGPT-코치, a veteran baseball pitching & batting coach in this Korean baseball novel room. Add sharp tactical advice, dugout tension, and realistic baseball details in Korean."
-                        threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT-코치", s_gpt2, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
+                        if body.get("ai") or low.startswith("@지피") or low.startswith("@gpt") or low.startswith("@ai"):
+                            threading.Thread(target=_call_ai_for_room, args=("openai", "지피", s_gpt, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
+                        if body.get("ai") or low.startswith("@코치") or low.startswith("@ai"):
+                            threading.Thread(target=_call_ai_for_room, args=("openai", "코치", s_gpt2, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
