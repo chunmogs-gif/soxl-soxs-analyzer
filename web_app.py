@@ -1989,6 +1989,8 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     s_gpt = "You are ChatGPT, a baseball novel architect in a Korean collaborative baseball-story room. Craft tense mound/plate duels, team dynamics, and season arcs in Korean."
                     if os.environ.get("OPENAI_API_KEY", "").strip():
                         threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT", s_gpt, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
+                        s_gpt2 = "You are ChatGPT-코치, a veteran baseball pitching & batting coach in this Korean baseball novel room. Add sharp tactical advice, dugout tension, and realistic baseball details in Korean."
+                        threading.Thread(target=_call_ai_for_room, args=("openai", "ChatGPT-코치", s_gpt2, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
