@@ -187,6 +187,24 @@ def _is_stock_query(text):
     import re
     return bool(re.search(r"\b[A-Z]{2,5}\b", text or ""))
 
+_baseball_loop_active = False
+
+def _run_baseball_duet(s_gpt, s_gpt2):
+    global _baseball_loop_active
+    while _baseball_loop_active:
+        with _baseball_chat_lock:
+            snap = list(_baseball_chat_messages)
+        r1 = _call_ai_for_room("openai", "지피", s_gpt, snap, _baseball_chat_lock, _baseball_chat_messages, "baseball")
+        if not _baseball_loop_active:
+            break
+        time.sleep(3)
+        with _baseball_chat_lock:
+            snap = list(_baseball_chat_messages)
+        r2 = _call_ai_for_room("openai", "코치", s_gpt2, snap, _baseball_chat_lock, _baseball_chat_messages, "baseball")
+        if not _baseball_loop_active:
+            break
+        time.sleep(3)
+
 def _call_ai_for_room(provider, nick_label, sys_role, history_snapshot, lock_obj, msg_list, id_attr, return_only=False):
     recent = history_snapshot[-25:]
     last_user_txt = next((m.get("text", "") for m in reversed(recent) if m.get("nick") not in ("ChatGPT", "Gemini", "미니", "Claude", "시스템")), "")
@@ -1985,16 +2003,26 @@ class AnalyzerHandler(http.server.BaseHTTPRequestHandler):
                     snapshot = list(_baseball_chat_messages)
                     _save_chat_store()
                 low = text.lower()
+                global _baseball_loop_active
+                if low in ("정지", "멈춰", "@정지", "stop"):
+                    _baseball_loop_active = False
+                    self._send_json({"ok": True, "message": msg})
+                    return
                 if body.get("ai") or low.startswith("@gpt") or low.startswith("@ai") or low.startswith("@지피") or low.startswith("@코치"):
-                    s_gpt = "Your name is '지피' (main baseball novel writer). Another AI named '코치' is also in this room. Craft tense mound/plate duels and team arcs in Korean."
-                    s_gpt2 = "Your name is '코치' (veteran baseball pitching & batting coach). Another AI named '지피' is also in this room. Add sharp tactical advice and realistic baseball details in Korean."
+                    s_gpt = "Your name is '지피' (main baseball novel writer). Another AI named '코치' is also in this room. React directly to '코치' and continue the baseball story in Korean."
+                    s_gpt2 = "Your name is '코치' (veteran baseball pitching & batting coach). Another AI named '지피' is also in this room. React directly to '지피' and add sharp tactical details in Korean."
                     if os.environ.get("OPENAI_API_KEY", "").strip():
                         only_jipi = low.startswith("@지피") or low.startswith("@gpt")
                         only_coach = low.startswith("@코치")
-                        if only_jipi or (body.get("ai") and not only_coach):
+                        if only_jipi:
+                            _baseball_loop_active = False
                             threading.Thread(target=_call_ai_for_room, args=("openai", "지피", s_gpt, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
-                        if only_coach or (body.get("ai") and not only_jipi):
+                        elif only_coach:
+                            _baseball_loop_active = False
                             threading.Thread(target=_call_ai_for_room, args=("openai", "코치", s_gpt2, snapshot, _baseball_chat_lock, _baseball_chat_messages, "baseball"), daemon=True).start()
+                        elif body.get("ai") and not _baseball_loop_active:
+                            _baseball_loop_active = True
+                            threading.Thread(target=_run_baseball_duet, args=(s_gpt, s_gpt2), daemon=True).start()
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
