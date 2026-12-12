@@ -94,6 +94,10 @@ function renderCandidates() {
           ? '<span class="badge badge-neg">하락</span>'
           : '<span class="badge badge-neu">보합</span>';
 
+      const sigBadges = (c.signals || [])
+        .map(s => `<span class="badge ${s.includes("숏스퀴즈") ? "badge-neg" : s.includes("돌파") || s.includes("폭발") ? "badge-pos" : ""}">${esc(s)}</span>`)
+        .join(" ");
+
       return `
         <article class="card">
           <div class="card-header">
@@ -109,13 +113,14 @@ function renderCandidates() {
             <span class="badge">등락 ${fmtPct(c.d1)}</span>
             <span class="company-name">5일 ${fmtPct(c.d5)}</span>
           </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">${sigBadges}</div>
           <div class="metrics-grid">
-            <div><div class="metric-label">익절 (+1×ATR14)</div><div class="metric-val">${fmtUsd(c.target)}</div></div>
-            <div><div class="metric-label">손절 (-0.7×ATR14)</div><div class="metric-val">${fmtUsd(c.stop)}</div></div>
+            <div><div class="metric-label">익절 (+5% 이내)</div><div class="metric-val">${fmtUsd(c.target)} (${c.targetPct != null ? "+" + c.targetPct + "%" : ""})</div></div>
+            <div><div class="metric-label">손절 (-2~5%)</div><div class="metric-val">${fmtUsd(c.stop)} (${c.stopPct != null ? c.stopPct + "%" : ""})</div></div>
             <div><div class="metric-label">손익비 / RSI14</div><div class="metric-val">${c.rr}:1 · ${c.rsi}</div></div>
           </div>
           <div class="why-box">
-            ATR(14): ${fmtUsd(c.atr14)} · 거래량 배수: ${c.volRatio}x · 종합점수: ${c.score}
+            10일 고점 대비: ${fmtPct(c.breakoutPct)} · 거래량 배수: ${c.volRatio}x · ATR(14): ${fmtUsd(c.atr14)} · 점수 ${c.score}
           </div>
         </article>
       `;
@@ -124,7 +129,7 @@ function renderCandidates() {
 
   return `
     <div class="info-banner">
-      한국투자증권(KIS) 실전 API의 현재가 및 30일 일봉으로 <strong>실제 ATR(14)·RSI(14)·거래량 배수</strong>를 계산해 주가 $5 이상 종목을 정렬합니다.
+      <strong>차트 돌파 · 거래량 폭발 · 숏스퀴즈</strong> 특화 스캔 (주가 $5 이상 · 익절 +5% 상한 · KIS 실전 API).
     </div>
     <div class="grid-cards">${cards}</div>
   `;
@@ -133,7 +138,7 @@ function renderCandidates() {
 function renderSurge() {
   const list = LIVE_DATA.surge || [];
   if (!list.length) {
-    return `<div class="info-banner">현재 상승 중(등락률 &gt; 0%)인 종목이 없습니다. 하락 종목은 제외됩니다.</div>`;
+    return `<div class="info-banner">현재 상승 중이며 손익비 1:1 이상인 종목이 없습니다. (하락 종목 및 손익비 1:1 미만 자동 제외)</div>`;
   }
 
   const cards = list
@@ -145,17 +150,20 @@ function renderSurge() {
               <div class="ticker">${esc(s.ticker)}</div>
               <div class="company-name">${esc(s.name)}</div>
             </div>
-            <span class="badge badge-pos">상승 중</span>
+            <span class="badge badge-pos">손익비 ${s.rr}:1</span>
           </div>
           <div class="price-row">
             <span class="badge">매수가</span>
             <span class="price-main">${fmtUsd(s.price)}</span>
             <span>${fmtPct(s.d1)}</span>
           </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+            ${(s.signals || []).map(sig => `<span class="badge">${esc(sig)}</span>`).join(" ")}
+          </div>
           <div class="metrics-grid">
-            <div><div class="metric-label">목표 (10일 고점)</div><div class="metric-val">${fmtUsd(s.high10d)}</div></div>
-            <div><div class="metric-label">손절 (1×ATR14)</div><div class="metric-val">${fmtUsd(s.stop)}</div></div>
-            <div><div class="metric-label">손익비 / RSI</div><div class="metric-val">${s.rr}:1 · ${s.rsi}</div></div>
+            <div><div class="metric-label">목표 (+5% 이내)</div><div class="metric-val">${fmtUsd(s.high10d)}</div></div>
+            <div><div class="metric-label">손절 (-2~5%)</div><div class="metric-val">${fmtUsd(s.stop)}</div></div>
+            <div><div class="metric-label">거래량 / RSI</div><div class="metric-val">${s.volRatio}x · ${s.rsi}</div></div>
           </div>
         </article>
       `
@@ -164,7 +172,7 @@ function renderSurge() {
 
   return `
     <div class="info-banner">
-      실제 등락률이 <strong>0% 초과(상승)</strong>인 종목만 필터링합니다. 목표가는 실제 최근 10일 고점, 손절가는 실제 1×ATR(14일)을 적용합니다.
+      실제 상승 중(등락률 &gt; 0%)이면서 <strong>손익비 1 : 1 이상</strong>인 종목만 엄선합니다. (목표가 +5% 이내 상한)
     </div>
     <div class="grid-cards">${cards}</div>
   `;
@@ -172,6 +180,9 @@ function renderSurge() {
 
 function renderFinal() {
   const picks = LIVE_DATA.finalPicks || [];
+  const lockedInfo = LIVE_DATA.finalLockedInfo || "평일 19:00 KST 고정 저장 · 다음 날 결산";
+  const history = LIVE_DATA.finalHistory || [];
+
   const pickRows = picks
     .map(
       p => `
@@ -181,16 +192,58 @@ function renderFinal() {
           <td class="num"><span class="badge">매수가</span> <strong>${fmtUsd(p.buy)}</strong></td>
           <td class="num">${fmtUsd(p.target)}</td>
           <td class="num">${fmtUsd(p.stop)}</td>
+          <td class="num">${p.rr != null ? p.rr + ":1" : "—"}</td>
           <td class="num">${fmtPct(p.d1)}</td>
         </tr>
       `
     )
     .join("");
 
+  const histHtml = history.length
+    ? history
+        .map(day => {
+          const st = day.settlement;
+          const sumText = st
+            ? `익절 ${st.targetHits} · 손절 ${st.stopHits} · 실현 평균 ${fmtPct(st.avgRealizedPct)}`
+            : '<span class="muted">다음 날 장 마감 후 자동 결산</span>';
+          const rows = (day.picks || [])
+            .map(p => {
+              const it = st && (st.items || []).find(x => x.ticker === p.ticker);
+              const resBadge = it
+                ? `${it.result === "익절" ? '<span class="badge badge-pos">익절</span>' : it.result === "손절" ? '<span class="badge badge-neg">손절</span>' : `<span class="badge">${esc(it.result)}</span>`} ${fmtPct(it.realizedPct)}`
+                : '<span class="muted">결산 전</span>';
+              return `<tr>
+                <td><strong>${esc(p.ticker)}</strong></td>
+                <td class="num">${fmtUsd(p.buy)}</td>
+                <td class="num">${fmtUsd(p.target)}</td>
+                <td class="num">${fmtUsd(p.stop)}</td>
+                <td class="num">${resBadge}</td>
+              </tr>`;
+            })
+            .join("");
+          return `
+            <div style="margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+              <div class="kv-row" style="border-bottom:none;">
+                <strong>${esc(day.date)} (${esc(day.selectedAtKst || "")})</strong>
+                <span>${sumText}</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>종목</th><th class="num">매수가</th><th class="num">익절가</th><th class="num">손절가</th><th class="num">실현 결산</th></tr></thead>
+                  <tbody>${rows}</tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        })
+        .join("")
+    : '<p class="muted" style="margin:6px 0 0;">평일 19:00 KST에 첫 고정 선정이 저장되면 여기에 일별 결산 기록이 쌓입니다.</p>';
+
   return `
+    <div class="info-banner">${esc(lockedInfo)}</div>
     <div class="grid-2">
       <section class="card full-span">
-        <h3>오늘의 최종 선정 4종목 (균등 25% · 실시간 매수가 기준)</h3>
+        <h3>오늘의 최종 선정 4종목 (균등 25% · 익절 +5% 이내)</h3>
         <div class="table-wrap">
           <table>
             <thead>
@@ -198,14 +251,19 @@ function renderFinal() {
                 <th>종목</th>
                 <th class="num">비중</th>
                 <th class="num">매수가</th>
-                <th class="num">익절가 (+1×ATR)</th>
-                <th class="num">손절가 (-0.7×ATR)</th>
+                <th class="num">익절가 (+5% 이내)</th>
+                <th class="num">손절가</th>
+                <th class="num">손익비</th>
                 <th class="num">현재 등락</th>
               </tr>
             </thead>
-            <tbody>${pickRows || '<tr><td colspan="6" class="muted">선정된 종목이 없습니다.</td></tr>'}</tbody>
+            <tbody>${pickRows || '<tr><td colspan="7" class="muted">선정된 종목이 없습니다.</td></tr>'}</tbody>
           </table>
         </div>
+      </section>
+      <section class="card full-span">
+        <h3>매일 19:00 고정 선정 & 익일 실현 결산 기록</h3>
+        ${histHtml}
       </section>
     </div>
   `;
